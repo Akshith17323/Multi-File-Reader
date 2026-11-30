@@ -50,7 +50,16 @@ function browserModules(api = {}, extra = {}) {
 function serverModule(relative, mocks = {}) {
   const filename = path.join(root, relative);
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, require: name => name === 'dotenv' ? { config() {} } : name in mocks ? mocks[name] : require(require.resolve(name, { paths: [path.dirname(filename)] })), console: { log() {}, warn() {}, error() {} }, process, Buffer, URL, AbortSignal, ...mocks.globals }, { filename });
+  const mockEnv = (mocks.globals && mocks.globals.process && mocks.globals.process.env) || {};
+  const customProcess = {
+    ...process,
+    env: {
+      JWT_SECRET: 'workflow-test-jwt-secret-placeholder',
+      ...process.env,
+      ...mockEnv,
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, require: name => name === 'dotenv' ? { config() {} } : name in mocks ? mocks[name] : require(require.resolve(name, { paths: [path.dirname(filename)] })), console: { log() {}, warn() {}, error() {} }, process: customProcess, Buffer, URL, AbortSignal, ...mocks.globals }, { filename });
   return module.exports;
 }
 
@@ -740,6 +749,19 @@ test('authentication middleware returns 401 for invalid and expired JWTs', async
   await middleware(req, response(), () => { called = true; });
   assert.equal(called, true);
   assert.equal(req.user.userId, 'test');
+});
+
+test('auth and middleware throw if JWT_SECRET is missing or set to Rover', () => {
+  for (const insecureSecret of [undefined, '', 'Rover']) {
+    assert.throws(
+      () => serverModule('apps/server/src/auth/auth.js', { globals: { process: { env: { JWT_SECRET: insecureSecret } } } }),
+      /JWT_SECRET environment variable is missing or set to insecure default/
+    );
+    assert.throws(
+      () => serverModule('apps/server/src/middleware/authMiddleware.js', { globals: { process: { env: { JWT_SECRET: insecureSecret } } } }),
+      /JWT_SECRET environment variable is missing or set to insecure default/
+    );
+  }
 });
 
 test('folder import finds supported documents in subfolders without uploads or symlink cycles', async () => {

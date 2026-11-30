@@ -1,7 +1,10 @@
 require('dotenv').config();
 const jwt = require('jsonwebtoken')
 const bcrypt = require('bcryptjs')
-const SECRET_KEY = process.env.JWT_SECRET || 'Rover';
+const SECRET_KEY = process.env.JWT_SECRET;
+if (!SECRET_KEY || SECRET_KEY === 'Rover') {
+  throw new Error("JWT_SECRET environment variable is missing or set to insecure default ('Rover')");
+}
 const prisma = require("../prisma");
 const { OAuth2Client } = require('google-auth-library');
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
