@@ -535,24 +535,24 @@ function ReaderContent() {
                 <div className="relative h-full w-full">
                 {cloudUnavailable && <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-background p-4 sm:p-6"><InlineNotice tone="warning" title="Hosted cloud document unavailable" className="max-w-2xl" action={<Link href="/fileupload" className="mfr-button-secondary">Add files</Link>}>{CLOUD_STORAGE_UNAVAILABLE_MESSAGE}</InlineNotice></div>}
                 {isOffline && <div className="absolute inset-0 z-30 flex h-full w-full items-center justify-center overflow-y-auto bg-background p-4 text-foreground sm:p-6">
-                    <div className="mfr-panel relative z-10 max-w-xl w-full mx-auto rounded-3xl p-5 sm:p-8 shadow-sm flex flex-col items-center text-center">
-                        <div className="w-16 h-16 rounded-2xl bg-foreground/15 border border-foreground/30 flex items-center justify-center text-foreground mb-5 shadow-[0_0_30px_var(--primary-glow)]">
-                            <AlertTriangle size={34} className="animate-pulse" />
+                    <div className="mfr-panel relative z-10 max-w-xl w-full mx-auto rounded-2xl p-5 sm:p-8 flex flex-col items-center text-center">
+                        <div className="w-12 h-12 rounded-xl bg-surface-hover border border-border-subtle flex items-center justify-center text-foreground-muted mb-4">
+                            <AlertTriangle size={24} strokeWidth={1.5} />
                         </div>
 
-                        <h2 className="text-2xl font-extrabold tracking-tight text-foreground mb-2">
+                        <h2 className="text-2xl font-medium tracking-tight text-foreground mb-2">
                             File unavailable
                         </h2>
 
-                        <p className="text-foreground-muted text-sm sm:text-base max-w-md mb-6 leading-relaxed">
+                        <p className="text-foreground-muted text-sm max-w-md mb-6 leading-relaxed">
                             This file could not be found on your computer. It may have been moved, renamed, or deleted.
                         </p>
 
-                        <div className="w-full bg-background/80 border border-border-subtle rounded-2xl p-4 mb-8 text-left">
-                            <span className="text-[11px] font-bold text-foreground-muted uppercase tracking-wider block mb-1">
+                        <div className="w-full bg-background border border-border-subtle rounded-xl p-4 mb-6 text-left">
+                            <span className="text-xs font-medium text-foreground-muted block mb-1.5">
                                 Last file location
                             </span>
-                            <p className="font-mono text-xs sm:text-sm text-foreground break-all select-text bg-surface/50 p-2.5 rounded-xl border border-border-subtle">
+                            <p className="font-mono text-xs sm:text-sm text-foreground break-all select-text bg-surface p-2.5 rounded-lg border border-border-subtle">
                                 {offlinePath}
                             </p>
                         </div>

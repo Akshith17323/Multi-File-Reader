@@ -27,25 +27,53 @@ export function FormatCard({
 
 export default function FormatShowcase({ className = "" }: { className?: string }) {
   return (
-    <section aria-label="Reader features" className={`mfr-panel rounded-2xl p-5 shadow-xl sm:p-7 ${className}`}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold text-primary">Supported formats</p>
-          <h2 className="text-base font-semibold text-foreground sm:text-lg">Every document, one place</h2>
+    <section aria-label="Reader preview" className={`mfr-panel overflow-hidden rounded-2xl ${className}`}>
+      {/* Multi-tab strip */}
+      <div className="flex items-center gap-1 border-b border-border-subtle bg-surface-hover px-3 pt-2.5">
+        <div className="relative flex items-center gap-2 rounded-t-lg border border-b-0 border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-foreground">
+          <FileText size={14} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
+          <span className="truncate">Field Notes.pdf</span>
+          <span className="absolute inset-x-0 top-0 h-[2px] rounded-t bg-primary" />
         </div>
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-          <Layers size={20} aria-hidden="true" />
+        <div className="flex items-center gap-2 px-3 py-2 text-xs text-foreground-muted">
+          <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" />
+          <span className="truncate">Meditations.epub</span>
+        </div>
+        <div className="hidden items-center gap-2 px-3 py-2 text-xs text-foreground-muted sm:flex">
+          <Layers size={14} strokeWidth={1.5} aria-hidden="true" />
+          <span className="truncate">reading-list.txt</span>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <FormatCard icon={<FileText size={20} />} label="PDF" detail="Documents" color="text-foreground" />
-        <FormatCard icon={<BookOpen size={20} />} label="EPUB" detail="Books" color="text-foreground" />
-        <FormatCard icon={<FileText size={20} />} label="TXT" detail="Plain text" color="text-foreground" />
-        <FormatCard icon={<Layers size={20} />} label="Multi-tab" detail="Read together" color="text-foreground" />
-      </div>
-      <div className="mt-4 flex items-center gap-2 rounded-lg border border-border-subtle bg-surface-hover/70 px-3 py-2.5">
-        <BookmarkCheck size={16} className="shrink-0 text-primary" aria-hidden="true" />
-        <span className="text-xs font-medium text-foreground-muted">Your reading progress stays saved</span>
+
+      {/* Document body */}
+      <div className="space-y-4 p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3 text-xs text-foreground-muted">
+          <span className="font-medium text-foreground">Chapter 4 · Margin &amp; Memory</span>
+          <span className="font-mono tabular-nums text-foreground-subtle">p. 42 / 128</span>
+        </div>
+
+        <div className="space-y-2 border-l-2 border-primary/40 pl-3.5 text-sm leading-relaxed text-foreground-muted">
+          <p className="text-foreground">
+            Keep reference manuals, long-form books, and plain-text notes open in one workspace without losing your place.
+          </p>
+          <p className="text-xs text-foreground-subtle">
+            Bookmarks and tab layout restore automatically when you return.
+          </p>
+        </div>
+
+        {/* Reading progress */}
+        <div className="space-y-1.5 pt-1">
+          <div className="flex items-center justify-between text-xs">
+            <span className="inline-flex items-center gap-1.5 text-foreground-muted">
+              <BookmarkCheck size={14} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
+              Saved at 33%
+            </span>
+            <span className="font-mono text-foreground-subtle">PDF · EPUB · TXT</span>
+          </div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-surface-hover">
+            <div className="h-full w-1/3 rounded-full bg-primary" />
+          </div>
+        </div>
       </div>
     </section>
   );

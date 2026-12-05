@@ -196,10 +196,8 @@ export default function FilesPage() {
   return (
     <AppShell contentClassName="space-y-7">
         <PageHeader
-          eyebrow="Digital library"
-          title="My"
-          accent="Collection"
-          description="Browse, search, and continue reading your documents."
+          title="Library"
+          description="Browse, search, and continue reading your documents"
           action={<div className="flex flex-wrap gap-2">
             {isDesktop && <>
               <button disabled={openingLocal} onClick={() => openLocal()} className="mfr-button-primary"><Monitor size={16} />{openingLocal ? 'Opening…' : 'Open local files'}</button>
@@ -218,7 +216,7 @@ export default function FilesPage() {
             <input
               type="search"
               aria-label="Search library by title"
-              placeholder="Search by title..."
+              placeholder="Search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="mfr-input pl-10"
@@ -388,7 +386,7 @@ export default function FilesPage() {
                                 <button
                                   disabled={mutating}
                                   onClick={() => handleRename(file.id)}
-                                  className="flex-1 px-2 py-1 bg-primary hover:bg-primary-hover text-on-primary rounded-md text-[10px] font-bold transition-all"
+                                  className="flex-1 px-2 py-1 bg-primary hover:bg-primary-hover text-on-primary rounded-md text-xs font-medium transition-colors"
                                 >
                                   Save
                                 </button>
@@ -397,7 +395,7 @@ export default function FilesPage() {
                                     setEditingFileId(null);
                                     setNewFileName("");
                                   }}
-                                  className="flex-1 px-2 py-1 bg-border-subtle text-foreground rounded-md text-[10px] font-bold transition-all"
+                                  className="flex-1 px-2 py-1 bg-border-subtle text-foreground rounded-md text-xs font-medium transition-colors"
                                 >
                                   Cancel
                                 </button>
@@ -406,12 +404,12 @@ export default function FilesPage() {
                           ) : (
                             <>
                               <h3
-                                className="font-bold text-xs sm:text-sm text-foreground line-clamp-1 leading-tight mb-0.5 group-hover:text-primary transition-colors"
+                                className="font-medium text-xs sm:text-sm text-foreground line-clamp-1 leading-tight mb-0.5 group-hover:text-primary transition-colors"
                                 title={file.name}
                               >
                                 {file.name}
                               </h3>
-                              <p className="text-[11px] text-foreground-muted flex items-center gap-1.5 truncate">
+                              <p className="text-xs text-foreground-muted flex items-center gap-1.5 truncate">
                                 <span>{file.metadata.size}</span>
                                 {file.metadata.updated && (
                                   <>

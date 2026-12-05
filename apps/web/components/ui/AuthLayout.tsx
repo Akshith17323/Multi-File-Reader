@@ -22,23 +22,22 @@ export default function AuthLayout({
         <ThemeToggle />
       </div>
       <div className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-2 lg:gap-20 lg:py-12">
-        <div className="hidden max-w-xl space-y-6 lg:block">
-          <div className="mfr-eyebrow">All-in-one document reader</div>
-          <h2 className="text-4xl font-semibold leading-tight tracking-tight text-foreground xl:text-5xl">
-            Every document.<br /><span className="mfr-gradient-text">One place to read.</span>
+        <div className="hidden max-w-xl space-y-5 lg:block">
+          <h2 className="text-3xl font-medium leading-[1.12] tracking-[-0.02em] text-foreground xl:text-4xl">
+            Every document in one quiet reading desk
           </h2>
           <p className="max-w-md text-sm leading-relaxed text-foreground-muted">
-            Keep your books and documents together. Read across formats, open multiple tabs, and pick up where you left off.
+            Keep your books and papers together. Read across formats, open multiple tabs, and pick up where you left off.
           </p>
           <FormatShowcase className="max-w-lg" />
         </div>
         <div className="mx-auto w-full max-w-md">
-          <Link href="/" className="mb-6 inline-flex items-center gap-2 rounded-lg text-xs font-semibold text-foreground-muted transition-colors hover:text-primary">
-            <ArrowLeft size={14} />Back to home
+          <Link href="/" className="mb-5 inline-flex items-center gap-1.5 rounded-lg text-xs font-medium text-foreground-muted transition-colors hover:text-foreground">
+            <ArrowLeft size={14} strokeWidth={1.5} />Back to home
           </Link>
-          <section className="mfr-panel rounded-3xl p-6 shadow-xl sm:p-8">
-            <header className="mb-6 space-y-2">
-              <h1 className="text-3xl font-semibold tracking-tight text-foreground">{title}</h1>
+          <section className="mfr-panel rounded-2xl p-6 sm:p-8">
+            <header className="mb-6 space-y-1.5">
+              <h1 className="text-2xl font-medium tracking-[-0.02em] text-foreground">{title}</h1>
               <p className="text-sm leading-relaxed text-foreground-muted">{description}</p>
             </header>
             {children}

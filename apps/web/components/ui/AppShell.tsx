@@ -1,15 +1,5 @@
 import type { ReactNode } from "react";
 
-export function AmbientBackground() {
-  return (
-    <div aria-hidden="true" className="mfr-ambient">
-      <div className="mfr-orb mfr-orb-indigo" />
-      <div className="mfr-orb mfr-orb-purple" />
-      <div className="mfr-orb mfr-orb-blue" />
-    </div>
-  );
-}
-
 export default function AppShell({
   children,
   className = "",
@@ -23,7 +13,6 @@ export default function AppShell({
 }) {
   return (
     <main className={`mfr-page ${standalone ? "mfr-page-standalone" : ""} ${className}`}>
-      <AmbientBackground />
       <div className={`mfr-page-content ${contentClassName}`}>{children}</div>
     </main>
   );
@@ -37,21 +26,21 @@ export function PageHeader({
   action,
   className = "",
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
-  accent: string;
+  accent?: string;
   description: string;
   action?: ReactNode;
   className?: string;
 }) {
   return (
     <header className={`flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between ${className}`}>
-      <div className="min-w-0 space-y-2">
-        <div className="mfr-eyebrow">
-          <span>{eyebrow}</span>
-        </div>
+      <div className="min-w-0 space-y-1.5">
+        {eyebrow && (
+          <p className="font-mono text-xs text-foreground-subtle">{eyebrow}</p>
+        )}
         <h1 className="mfr-page-title">
-          {title} <span className="mfr-gradient-text">{accent}</span>
+          {title}{accent ? ` ${accent}` : ""}
         </h1>
         <p className="max-w-lg text-sm leading-relaxed text-foreground-muted">{description}</p>
       </div>
