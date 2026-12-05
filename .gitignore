@@ -70,11 +70,11 @@ Thumbs.db
 *.sublime-workspace
 
 # Study notes and reference material: keep locally, exclude from Git
-/PROJECT_DOCS.md
+/docs/PROJECT_DOCS.md
 /ELECTRON_REFERENCE.local.md
 /EXPECTED_FEATURES.md
-/DEVELOPMENT_PLAN.md
-/REFACTORING_PLAN.md
+/docs/DEVELOPMENT_PLAN.md
+/docs/REFACTORING_PLAN.md
 *.local.md
 *.local.txt
 *.local.json
@@ -86,7 +86,7 @@ Thumbs.db
 /UI_Imporvemetns.md
 
 # Local issue tracker
-/BUGS.md
+/docs/BUGS.md
 /docs/issues.md
 /docs/issues-archive.md
 /docs/upcoming-features.md

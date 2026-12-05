@@ -100,7 +100,7 @@ Measured with the same PDF, EPUB, and TXT files open simultaneously (`top -l 1 -
 
 ## Planned features
 
-**Google Drive import — coming soon.** The UI shows a disabled preview of this feature; it does not authorize or read Drive files yet. The branch workflow and step-by-step local-first/Google Drive refactor plan are kept locally in `DEVELOPMENT_PLAN.md`, which is excluded from Git.
+**Google Drive import — coming soon.** The UI shows a disabled preview of this feature; it does not authorize or read Drive files yet. The branch workflow and step-by-step local-first/Google Drive refactor plan are kept locally in `docs/DEVELOPMENT_PLAN.md`, which is excluded from Git.
 
 The following are deferred beyond the first refactor release:
 - **Web local-file reading:** Open selected files in the browser without uploading them to a server.
