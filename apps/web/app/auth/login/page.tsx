@@ -151,7 +151,7 @@ function Loginpage() {
   };
 
   return (
-    <AuthLayout title="Welcome back" description="Sign in to continue to your books and documents.">
+    <AuthLayout title="Sign in" description="Continue to your library and saved bookmarks">
       {/* Error Alert */}
       {error && (
         <InlineNotice tone="error" className="mb-4" onDismiss={() => setError("")}>{error}</InlineNotice>
@@ -196,7 +196,7 @@ function Loginpage() {
               aria-label={showPassword ? "Hide password" : "Show password"}
               onClick={() => setShowPassword(!showPassword)}
               disabled={isLoading}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-all duration-200 disabled:opacity-50"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
             >
               {showPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
             </button>
@@ -207,16 +207,15 @@ function Loginpage() {
         <button
           type="submit"
           disabled={isLoading}
-          className="mfr-button-primary w-full group overflow-hidden"
+          className="mfr-button-primary w-full"
         >
-          <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
           {isLoading ? (
             <>
-              <Loader2 className="animate-spin" size={16} />
-              <span>Logging in...</span>
+              <Loader2 className="animate-spin" size={16} strokeWidth={1.5} />
+              <span>Signing in…</span>
             </>
           ) : (
-            "Login"
+            "Log in"
           )}
         </button>
       </form>
@@ -224,7 +223,7 @@ function Loginpage() {
       {/* Divider */}
       <div className="my-3.5 flex items-center gap-3">
         <div className="flex-1 h-px bg-border-subtle"></div>
-        <span className="text-foreground-muted text-[11px] font-semibold">OR</span>
+        <span className="text-foreground-subtle text-xs font-medium">or</span>
         <div className="flex-1 h-px bg-border-subtle"></div>
       </div>
 
@@ -243,9 +242,9 @@ function Loginpage() {
           Don&apos;t have an account?{" "}
           <Link
             href="/auth/signup"
-            className="text-primary hover:text-primary-hover font-bold transition-all duration-200"
+            className="text-primary hover:text-primary-hover font-medium transition-colors"
           >
-            Sign up
+            Create account
           </Link>
         </p>
       </div>

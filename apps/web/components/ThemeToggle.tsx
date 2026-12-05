@@ -33,9 +33,9 @@ export default function ThemeToggle() {
             onClick={toggleTheme}
             aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
             aria-pressed={isDark}
-            className="mfr-icon-button h-9 w-9 border border-border-subtle bg-surface-hover/65"
+            className="mfr-icon-button h-9 w-9 border border-border-subtle bg-surface-hover"
         >
-            {isDark ? <MoonStar size={16} /> : <Sun size={16} />}
+            {isDark ? <MoonStar size={16} strokeWidth={1.5} /> : <Sun size={16} strokeWidth={1.5} />}
         </button>
     );
 }

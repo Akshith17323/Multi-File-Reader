@@ -57,38 +57,38 @@ export default function Navbar() {
     }
 
     return (
-        <nav aria-label="Main navigation" className="sticky top-3 z-50 mx-auto mt-3 w-[calc(100%-2rem)] max-w-[1500px] shrink-0 sm:w-[calc(100%-3rem)] lg:w-[calc(100%-6rem)]">
-            <div className="mfr-panel rounded-2xl px-4 py-3 shadow-sm sm:px-5">
+        <nav aria-label="Main navigation" className="sticky top-3 z-50 mx-auto mt-3 w-[calc(100%-2rem)] max-w-[1440px] shrink-0 sm:w-[calc(100%-3rem)] lg:w-[calc(100%-6rem)]">
+            <div className="mfr-panel rounded-xl px-4 py-2.5 sm:px-5">
                 <div className="mfr-window-header flex items-center justify-between">
                     <Brand href={user ? "/files" : "/"} />
 
                     {/* Desktop Menu */}
-                    <div className="hidden md:flex items-center gap-3 group/nav">
+                    <div className="hidden md:flex items-center gap-3">
                         <Link
                             href="/files"
                             aria-current={pathname === "/files" ? "page" : undefined}
-                            className={`relative text-xs font-semibold tracking-wide py-1.5 px-2.5 rounded-lg transition-colors overflow-hidden group/link ${pathname === '/files'
-                                ? 'text-primary bg-primary/10'
+                            className={`relative text-sm font-medium py-1.5 px-2.5 rounded-lg transition-colors ${pathname === '/files'
+                                ? 'text-foreground bg-surface-hover'
                                 : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover'
                                 }`}
                         >
-                            My Library
+                            Library
                             {pathname === '/files' && (
-                                <span className="absolute bottom-0 left-0 w-full h-[2px] bg-primary shadow-[0_0_8px_var(--color-primary)]" />
+                                <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] bg-primary" />
                             )}
                         </Link>
 
                         <Link
                             href="/bookmarks"
                             aria-current={pathname === "/bookmarks" ? "page" : undefined}
-                            className={`relative text-xs font-semibold tracking-wide py-1.5 px-2.5 rounded-lg transition-colors overflow-hidden group/link ${pathname === '/bookmarks'
-                                ? 'text-primary bg-primary/10'
+                            className={`relative text-sm font-medium py-1.5 px-2.5 rounded-lg transition-colors ${pathname === '/bookmarks'
+                                ? 'text-foreground bg-surface-hover'
                                 : 'text-foreground-muted hover:text-foreground hover:bg-surface-hover'
                                 }`}
                         >
-                            My Bookmarks
+                            Bookmarks
                             {pathname === '/bookmarks' && (
-                                <span className="absolute bottom-0 left-0 w-full h-[2px] bg-primary shadow-[0_0_8px_var(--color-primary)]" />
+                                <span className="absolute bottom-0 left-2.5 right-2.5 h-[2px] bg-primary" />
                             )}
                         </Link>
 
@@ -100,35 +100,35 @@ export default function Navbar() {
 
                         {user ? (
                             <div className="relative group/user">
-                                <button className="flex max-w-52 items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full hover:bg-surface-hover transition-colors">
-                                    <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-xs shadow-inner">
+                                <button className="flex max-w-52 items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg hover:bg-surface-hover transition-colors">
+                                    <div className="w-6 h-6 rounded-md bg-primary flex items-center justify-center text-on-primary font-medium text-xs">
                                         {user.charAt(0).toUpperCase()}
                                     </div>
-                                    <span className="truncate text-xs font-medium text-foreground">{user}</span>
+                                    <span className="truncate text-sm font-medium text-foreground">{user}</span>
                                 </button>
 
-                                <div className="absolute right-0 top-full mt-2 w-44 bg-surface backdrop-blur-2xl border border-border-subtle rounded-xl shadow-xl opacity-0 invisible group-hover/user:opacity-100 group-hover/user:visible group-focus-within/user:opacity-100 group-focus-within/user:visible transition-all duration-200 transform origin-top-right p-1.5 z-50">
+                                <div className="absolute right-0 top-full mt-2 w-44 bg-surface border border-border-subtle rounded-xl shadow-md opacity-0 invisible group-hover/user:opacity-100 group-hover/user:visible group-focus-within/user:opacity-100 group-focus-within/user:visible transition-[opacity,transform] duration-150 origin-top-right p-1.5 z-50">
                                     <button
                                         onClick={handleLogout}
-                                        className="w-full flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium text-foreground-muted hover:text-foreground hover:bg-surface-hover rounded-lg transition-colors"
+                                        className="w-full flex items-center gap-2 px-2.5 py-2 text-sm font-medium text-foreground-muted hover:text-foreground hover:bg-surface-hover rounded-lg transition-colors"
                                     >
-                                        <LogOut size={14} />
-                                        Sign Out
+                                        <LogOut size={16} strokeWidth={1.5} />
+                                        Sign out
                                     </button>
                                 </div>
                             </div>
                         ) : (
                             <Link
                                 href="/auth/login"
-                                className="text-xs font-bold text-foreground bg-surface-hover hover:bg-border-subtle px-4 py-1.5 rounded-lg transition-colors shadow-xs"
+                                className="text-sm font-medium text-foreground-muted hover:text-foreground px-2.5 py-1.5 rounded-lg hover:bg-surface-hover transition-colors"
                             >
-                                Login
+                                Log in
                             </Link>
                         )}
                     </div>
 
                     {/* Mobile menu button */}
-                    <div className="flex md:hidden items-center gap-3">
+                    <div className="flex md:hidden items-center gap-2">
                         <ThemeToggle />
 
                         <button
@@ -137,52 +137,52 @@ export default function Navbar() {
                             aria-expanded={isOpen}
                             aria-controls="mobile-navigation"
                             onClick={() => setIsOpen(!isOpen)}
-                            className="p-1.5 text-foreground-muted hover:text-foreground transition-colors"
+                            className="mfr-icon-button h-9 w-9"
                         >
-                            {isOpen ? <X size={24} /> : <Menu size={24} />}
+                            {isOpen ? <X size={18} strokeWidth={1.5} /> : <Menu size={18} strokeWidth={1.5} />}
                         </button>
                     </div>
                 </div>
 
                 {/* Mobile Menu */}
                 {isOpen && (
-                    <div id="mobile-navigation" className="md:hidden mt-4 pt-4 border-t border-border-subtle space-y-3">
+                    <div id="mobile-navigation" className="md:hidden mt-3 pt-3 border-t border-border-subtle space-y-2">
                         <Link
                             href="/files"
                             onClick={() => setIsOpen(false)}
-                            className="block px-4 py-3 text-foreground font-semibold bg-surface/70 backdrop-blur-xl hover:bg-surface-hover rounded-2xl border border-border-subtle transition-colors shadow-xs"
+                            className="block px-3 py-2.5 text-sm text-foreground font-medium bg-surface hover:bg-surface-hover rounded-lg border border-border-subtle transition-colors"
                         >
-                            My Library
+                            Library
                         </Link>
                         <Link
                             href="/bookmarks"
                             onClick={() => setIsOpen(false)}
-                            className="block px-4 py-3 text-foreground font-semibold bg-surface/70 backdrop-blur-xl hover:bg-surface-hover rounded-2xl border border-border-subtle transition-colors shadow-xs"
+                            className="block px-3 py-2.5 text-sm text-foreground font-medium bg-surface hover:bg-surface-hover rounded-lg border border-border-subtle transition-colors"
                         >
-                            My Bookmarks
+                            Bookmarks
                         </Link>
                         {user ? (
-                            <div className="space-y-3 pt-1">
-                                <div className="px-4 py-2.5 flex items-center gap-3 text-foreground-muted bg-surface/50 backdrop-blur-md rounded-2xl border border-border-subtle">
-                                    <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center text-on-primary font-bold text-xs shadow-inner">
+                            <div className="space-y-2 pt-1">
+                                <div className="px-3 py-2 flex items-center gap-2.5 text-foreground-muted bg-surface-hover rounded-lg border border-border-subtle">
+                                    <div className="w-6 h-6 rounded-md bg-primary flex items-center justify-center text-on-primary font-medium text-xs">
                                         {user.charAt(0).toUpperCase()}
                                     </div>
-                                    <span className="text-sm">Signed in as <span className="text-foreground font-bold">{user}</span></span>
+                                    <span className="text-sm">Signed in as <span className="text-foreground font-medium">{user}</span></span>
                                 </div>
                                 <button
                                     onClick={handleLogout}
-                                    className="w-full flex items-center justify-center gap-2 px-4 py-3 text-on-primary font-bold bg-primary hover:bg-primary-hover rounded-2xl transition-colors shadow-md"
+                                    className="mfr-button-secondary w-full"
                                 >
-                                    <LogOut size={18} />
-                                    Logout
+                                    <LogOut size={16} strokeWidth={1.5} />
+                                    Sign out
                                 </button>
                             </div>
                         ) : (
                             <Link
                                 href="/auth/login"
-                                className="block w-full text-center px-4 py-3 text-on-primary font-bold bg-primary hover:bg-primary-hover rounded-2xl transition-colors shadow-md"
+                                className="mfr-button-primary w-full"
                             >
-                                Login
+                                Log in
                             </Link>
                         )}
                     </div>
