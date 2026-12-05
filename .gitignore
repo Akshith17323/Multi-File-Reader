@@ -74,7 +74,6 @@ Thumbs.db
 /ELECTRON_REFERENCE.local.md
 /EXPECTED_FEATURES.md
 /docs/DEVELOPMENT_PLAN.md
-/docs/REFACTORING_PLAN.md
 *.local.md
 *.local.txt
 *.local.json
@@ -86,7 +85,6 @@ Thumbs.db
 /UI_Imporvemetns.md
 
 # Local issue tracker
-/docs/BUGS.md
 /docs/issues.md
 /docs/issues-archive.md
 /docs/upcoming-features.md

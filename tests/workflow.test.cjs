@@ -679,6 +679,112 @@ function desktopFileHandlers({ picker, fetchResponse } = {}) {
   return { handlers, fetchCount: () => fetches };
 }
 
+function desktopProtocol({ storePath, picker } = {}) {
+  const handlers = new Map();
+  let protocolHandler;
+  let reads = 0;
+  serverModule('apps/electron/adapters/FileHandlerAdapter.js', {
+    electron: {
+      BrowserWindow: { fromWebContents: () => null, getFocusedWindow: () => null },
+      net: {
+        fetch: async url => {
+          reads++;
+          return new Response(fs.readFileSync(require('node:url').fileURLToPath(url)), { status: 200 });
+        },
+      },
+    },
+    globals: { Response, Headers },
+  }).registerFileHandlers(
+    { handle: (channel, callback) => handlers.set(channel, callback) },
+    { handle: (scheme, callback) => { protocolHandler = callback; } },
+    { showOpenDialog: picker || (async () => ({ canceled: true, filePaths: [] })) },
+    'http://localhost:2007',
+    undefined,
+    { storePath },
+  );
+  const toLocalUrl = require('../apps/server/src/utils/fileTypes').toLocalUrl;
+  return {
+    handlers,
+    reads: () => reads,
+    open: () => handlers.get('open-local-file')({}),
+    request: filePath => protocolHandler({ url: toLocalUrl(filePath), method: 'GET', headers: new Headers() }),
+  };
+}
+
+test('mfr-local denies files the user never opened', async () => {
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-grant-'));
+  const secret = path.join(directory, 'id_rsa');
+  fs.writeFileSync(secret, 'private key material');
+  try {
+    const desktop = desktopProtocol();
+    const denied = await desktop.request(secret);
+    assert.equal(denied.status, 403);
+    assert.equal(desktop.reads(), 0);
+
+    // Merely checking a path must not grant it.
+    await desktop.handlers.get('check-file-permission')({}, secret);
+    assert.equal((await desktop.request(secret)).status, 403);
+
+    // Traversal resolves outside the picker and stays denied.
+    const traversal = await desktop.request('/../../../../etc/hosts');
+    assert.equal(traversal.status, 403);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('mfr-local serves files the picker returned', async () => {
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-grant-'));
+  const filePath = path.join(directory, 'a.txt');
+  fs.writeFileSync(filePath, 'sample text');
+  try {
+    const desktop = desktopProtocol({ picker: async () => ({ canceled: false, filePaths: [filePath] }) });
+    await desktop.open();
+    const allowed = await desktop.request(filePath);
+    assert.equal(allowed.status, 200);
+    assert.equal(await allowed.text(), 'sample text');
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('mfr-local denies an allowed path replaced by a symlink', async () => {
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-grant-'));
+  const filePath = path.join(directory, 'a.txt');
+  const secret = path.join(directory, 'id_rsa');
+  fs.writeFileSync(filePath, 'sample text');
+  fs.writeFileSync(secret, 'private key material');
+  try {
+    const desktop = desktopProtocol({ picker: async () => ({ canceled: false, filePaths: [filePath] }) });
+    await desktop.open();
+    assert.equal((await desktop.request(filePath)).status, 200);
+
+    fs.rmSync(filePath);
+    fs.symlinkSync(secret, filePath);
+    assert.equal((await desktop.request(filePath)).status, 403);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('opened files stay readable after a restart through the saved grant store', async () => {
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-grant-'));
+  const storeDirectory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mfr-store-'));
+  const filePath = path.join(directory, 'a.txt');
+  const storePath = path.join(storeDirectory, 'nested', 'allowed.json');
+  fs.writeFileSync(filePath, 'sample text');
+  try {
+    await desktopProtocol({ storePath, picker: async () => ({ canceled: false, filePaths: [filePath] }) }).open();
+
+    const restarted = desktopProtocol({ storePath });
+    assert.equal((await restarted.request(filePath)).status, 200);
+
+    const other = desktopProtocol({ storePath: path.join(storeDirectory, 'other.json') });
+    assert.equal((await other.request(filePath)).status, 403);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+    fs.rmSync(storeDirectory, { recursive: true, force: true });
+  }
+});
+
 test('native dialogs report failures and malformed requests without rejecting IPC', async () => {
   const { handlers } = desktopFileHandlers({ picker: async () => { throw new Error('Dialog unavailable'); } });
   for (const channel of ['open-local-file', 'open-local-file-dialog']) {
