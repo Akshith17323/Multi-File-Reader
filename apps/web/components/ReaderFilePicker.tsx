@@ -4,13 +4,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, FileText, FolderOpen, Loader2, X } from 'lucide-react';
 import { loadLibraryPage } from '@/services/library';
 import { getLocalLibraryFiles } from '@/utils/localLibrary';
-import { detectFileType, isLocalFileUrl, normalizeFileUrl } from '@/utils/fileUrls';
+import { detectFileType, isLegacyCloudUrl, isLocalFileUrl, normalizeFileUrl } from '@/utils/fileUrls';
 import { isBrowserFileUrl } from '@/services/browserFiles';
 import { isElectron } from '@/hooks/useEnvironment';
 import Link from 'next/link';
 import type { FileTabData } from './readers/types';
 import DriveImportNotice from './DriveImportNotice';
-import { CLOUD_STORAGE_ENABLED } from '@/config/serviceStatus';
 
 export default function ReaderFilePicker({ onClose, onOpen, onOpenLocal, openUrls, feedback }: {
   onClose: () => void; onOpen: (file: FileTabData) => void; onOpenLocal?: () => void; openUrls: string[]; feedback?: ReactNode;
@@ -68,7 +67,7 @@ export default function ReaderFilePicker({ onClose, onOpen, onOpenLocal, openUrl
       <div className="min-h-20 px-4 pb-4" aria-busy={loading}>
         {loading ? <div role="status" className="flex items-center justify-center gap-2 p-6 text-sm text-foreground-muted"><Loader2 size={18} className="animate-spin"/>Loading library…</div> : files.length ? files.map(file => {
           const localOnly = isLocalFileUrl(file.url) && !isBrowserFileUrl(file.url) && !isElectron();
-          const cloudUnavailable = !CLOUD_STORAGE_ENABLED && !isLocalFileUrl(file.url);
+          const cloudUnavailable = isLegacyCloudUrl(file.url);
           const unavailable = localOnly || cloudUnavailable;
           const unavailableReason = cloudUnavailable ? 'Legacy hosted document unavailable' : 'Available in the desktop app';
           const Icon = file.type === 'epub' ? BookOpen : FileText;

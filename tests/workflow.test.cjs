@@ -379,37 +379,14 @@ for (const desktop of [false, true]) {
   });
 }
 
-test('late desktop registration failures preserve a newly signed-in account', async () => {
-  let finish;
-  const browser = browserModules();
-  browser.window.electronAPI = {
-    invoke: () => new Promise(resolve => { finish = resolve; }),
-  };
-  const auth = browser.load('apps/web/utils/authSession.ts');
-  const { FileAdapter } = browser.load('apps/web/services/fileAdapter.ts');
-  auth.setAuthSession({ token: tokenFor('a'), user: 'Alice' });
-  const request = FileAdapter.addLocalBook(tokenFor('a'));
-  const rejected = assert.rejects(request, { name: 'ApiError', status: 401, message: 'Old session expired' });
-  auth.setAuthSession({ token: tokenFor('b'), user: 'Bob' });
-  browser.sessionStorage.setItem('readerFiles', 'new-account-tabs');
-  const effects = [];
-  browser.window.dispatchEvent = event => effects.push(event.type);
-  browser.window.location.assign = url => effects.push(url);
-  finish({ ok: false, status: 401, error: 'Old session expired' });
-  await rejected;
-  assert.equal(browser.localStorage.getItem('token'), tokenFor('b'));
-  assert.equal(browser.localStorage.getItem('user'), 'Bob');
-  assert.equal(browser.sessionStorage.getItem('readerFiles'), 'new-account-tabs');
-  assert.deepEqual(effects, []);
-});
-
-test('file adapter has no upload method and opens local files without a backend or sign-in', async () => {
+test('file adapter has no upload or legacy registration methods and opens local files without a backend or sign-in', async () => {
   const browser = browserModules({}, { fetch: () => assert.fail('Local opening must not contact a server') });
   const channels = [];
   let result = { canceled: false, files: [{ fileName: 'a.pdf', fileSize: 1, fileType: 'application/pdf', url: 'mfr-local:///a.pdf' }], skipped: 0 };
   browser.window.electronAPI = { invoke: async channel => { channels.push(channel); return result; } };
   const { FileAdapter } = browser.load('apps/web/services/fileAdapter.ts');
   assert.equal(FileAdapter.uploadFile, undefined);
+  assert.equal(FileAdapter.addLocalBook, undefined);
   assert.equal((await FileAdapter.openLocalFiles()).files[0].url, 'mfr-local:///a.pdf');
   assert.equal(browser.load('apps/web/utils/localLibrary.ts').getLocalLibraryFiles().length, 1);
   result = { canceled: true, files: [], skipped: 0 };
@@ -417,16 +394,12 @@ test('file adapter has no upload method and opens local files without a backend 
   assert.deepEqual(channels, ['open-local-files', 'open-local-folder']);
 });
 
-test('desktop local library returns the server-provided readable URL', async () => {
-  const browser = browserModules();
-  browser.window.electronAPI = { invoke: async () => ({ ok: true, data: { file: { fileUrl: 'mfr-local:///a.pdf', fileName: 'a.pdf' } } }) };
-  const { FileAdapter } = browser.load('apps/web/services/fileAdapter.ts');
-  assert.equal((await FileAdapter.addLocalBook('token')).url, 'mfr-local:///a.pdf');
-});
-
 test('sign-up validates whitespace, malformed email, and short passwords before database writes', async () => {
   let queried = false;
-  const auth = serverModule('apps/server/src/auth/auth.js', { '../prisma': { user: { findUnique: async () => { queried = true; } } } });
+  const auth = serverModule('apps/server/src/auth/auth.js', {
+    '../prisma': { user: { findUnique: async () => { queried = true; } } },
+    globals: { process: { env: { JWT_SECRET: 'test-secret' } } },
+  });
   for (const body of [{ name: ' ', email: 'a@b.com', password: 'abcdef' }, { name: 'A', email: 'invalid', password: 'abcdef' }, { name: 'A', email: 'a@b.com', password: 'short' }]) {
     const res = response(); await auth.signup({ body }, res); assert.equal(res.statusCode, 400);
   }
@@ -434,7 +407,10 @@ test('sign-up validates whitespace, malformed email, and short passwords before 
 });
 
 test('Google-only accounts show a usable sign-in error instead of bcrypt crashing', async () => {
-  const auth = serverModule('apps/server/src/auth/auth.js', { '../prisma': { user: { findUnique: async () => ({ password: null }) } } });
+  const auth = serverModule('apps/server/src/auth/auth.js', {
+    '../prisma': { user: { findUnique: async () => ({ password: null }) } },
+    globals: { process: { env: { JWT_SECRET: 'test-secret' } } },
+  });
   const res = response(); await auth.login({ body: { email: 'a@b.com', password: 'anything' } }, res);
   assert.equal(res.statusCode, 401);
   assert.match(res.body.message, /Google/);
@@ -486,33 +462,17 @@ test('renaming preserves document extensions and updates bookmark names transact
   assert.equal(bookmarkUpdate.where.userId, 'user-a');
 });
 
-test('deleting a local file never deletes objects from cloud storage or other users bookmarks', async () => {
-  let cloudCalls = 0, bookmarkWhere;
+test('deleting a local file never deletes other users bookmarks', async () => {
+  let bookmarkWhere;
   const prisma = { file: { findFirst: async () => ({ id: 'file', source: 'LOCAL', fileUrl: 'mfr-local:///a.pdf' }) }, $transaction: async callback => callback({ file: { delete: async () => {} }, bookmark: { deleteMany: async args => { bookmarkWhere = args.where; } } }) };
-  const handler = serverModule('apps/server/src/files/deleteFile.js', { '../prisma': prisma, '../gcs': { bucketName: 'bucket', bucket: { file: () => { cloudCalls++; } } } }).deleteFile;
+  const handler = serverModule('apps/server/src/files/deleteFile.js', { '../prisma': prisma }).deleteFile;
   const res = response(); await handler(authenticated({ params: { filename: 'file' } }), res);
   assert.equal(res.statusCode, 200);
-  assert.equal(cloudCalls, 0);
   assert.equal(bookmarkWhere.userId, 'user-a');
 });
 
-test('cloud upload route and handler are removed while metadata registration remains authenticated', () => {
-  const middleware = () => {};
-  const router = serverModule('apps/server/src/router/fileUpload.js', {
-    '../upload/upload': { addLocalFile() {}, addDriveFile() {} },
-    '../middleware/authMiddleware': middleware,
-  });
-  const handlers = serverModule('apps/server/src/upload/upload.js', { '../prisma': {} });
-  assert.deepEqual(router.stack.map(layer => layer.route.path), ['/localUpload', '/driveUpload']);
-  assert.ok(router.stack.every(layer => layer.route.stack[0].handle === middleware));
-  assert.equal(Object.hasOwn(handlers, 'uploadFile'), false);
-});
-
-test('storage paths reject foreign buckets and preserve literal percent signs', () => {
-  const { getStorageObjectPath, toLocalUrl } = require('../apps/server/src/utils/fileTypes');
-  assert.equal(getStorageObjectPath('https://storage.googleapis.com/bucket/a%25%23.pdf?token=x', 'bucket'), 'a%#.pdf');
-  assert.equal(getStorageObjectPath('https://evil.test/bucket/a.pdf', 'bucket'), null);
-  assert.equal(getStorageObjectPath('https://storage.googleapis.com/other/a.pdf', 'bucket'), null);
+test('local URLs preserve literal percent signs and special characters', () => {
+  const { toLocalUrl } = require('../apps/server/src/utils/fileTypes');
   assert.equal(toLocalUrl('/a #?%.pdf'), 'mfr-local://localhost/a%20%23%3F%25.pdf');
 });
 
@@ -570,11 +530,11 @@ test('an account switch while fetching progress cannot contaminate the new accou
 
 test('local registration preserves human-readable file sizes', async () => {
   let created;
-  const handlers = serverModule('apps/server/src/upload/upload.js', { '../prisma': { file: { findFirst: async () => null, create: async args => { created = args.data; return args.data; } } } });
+  const { registerLocalFile } = serverModule('apps/server/src/files/registerLocalFile.js', { '../prisma': { file: { findFirst: async () => null, create: async args => { created = args.data; return args.data; } } } });
   const res = response();
-  await handlers.addLocalFile(authenticated({body:{ fileName:'a.pdf',localId:'/a.pdf',fileUrl:'mfr-local:///a.pdf',fileSize:'12.5 KB' }}),res);
-  assert.equal(res.statusCode,200);
-  assert.equal(created.fileSize,'12.5 KB');
+  await registerLocalFile(authenticated({ body: { fileName: 'a.pdf', fileUrl: 'mfr-local:///a.pdf', fileSize: '12.5 KB' } }), res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(created.fileSize, '12.5 KB');
 });
 
 test('progress saved during a cloud read wins over the older response', async () => {
@@ -628,25 +588,9 @@ test('desktop local URLs preserve Windows drives, network shares, Unicode, and l
   assert.equal(urls.isLocalFileUrl(networkPath), true);
 });
 
-test('desktop document downloads use the configured backend URL', () => {
-  const browser = browserModules();
-  browser.window.electronAPI = { backendUrl: 'https://backend.example/app/' };
-  const urls = browser.load('apps/web/utils/fileUrls.ts');
-  assert.equal(urls.getDocumentUrl('https://storage.example/a.pdf'), 'https://backend.example/app/proxy?url=https%3A%2F%2Fstorage.example%2Fa.pdf');
-});
-
-test('desktop local registration clears expired sessions', async () => {
-  const browser = browserModules();
-  browser.window.electronAPI = {
-    invoke: async () => ({ ok: false, status: 401, error: 'Session expired' }),
-  };
-  let destination;
-  browser.window.location.assign = url => { destination = url; };
-  const { FileAdapter } = browser.load('apps/web/services/fileAdapter.ts');
-  browser.localStorage.setItem('token', 'expired');
-  await assert.rejects(FileAdapter.addLocalBook('expired'), /Session expired/);
-  assert.equal(destination, '/auth/login');
-  assert.equal(browser.localStorage.getItem('token'), null);
+test('auth modules fail fast when JWT_SECRET is missing', () => {
+  assert.throws(() => serverModule('apps/server/src/auth/auth.js', { '../prisma': {}, globals: { process: { env: {} } } }), /JWT_SECRET/);
+  assert.throws(() => serverModule('apps/server/src/middleware/authMiddleware.js', { globals: { process: { env: {} } } }), /JWT_SECRET/);
 });
 
 test('desktop event subscriptions strip IPC events and return working cleanup functions', () => {
@@ -667,16 +611,20 @@ test('desktop event subscriptions strip IPC events and return working cleanup fu
   assert.equal(ipc.listenerCount('window-state-changed'), 0);
 });
 
-function desktopFileHandlers({ picker, fetchResponse } = {}) {
+function desktopFileHandlers({ picker } = {}) {
   const handlers = new Map();
+  let protocolHandler;
   let fetches = 0;
   serverModule('apps/electron/adapters/FileHandlerAdapter.js', {
     electron: { BrowserWindow: { fromWebContents: () => null, getFocusedWindow: () => null }, net: {} },
-    globals: { fetch: async () => { fetches++; return fetchResponse; }, FormData, Blob, Response },
-  }).registerFileHandlers({ handle: (channel, callback) => handlers.set(channel, callback) }, { handle() {} }, {
-    showOpenDialog: picker || (async () => ({ canceled: true, filePaths: [] })),
-  }, 'http://localhost:2007');
-  return { handlers, fetchCount: () => fetches };
+    globals: { fetch: async () => { fetches++; }, FormData, Blob, Response },
+  }).registerFileHandlers(
+    { handle: (channel, callback) => handlers.set(channel, callback) },
+    { handle: (_scheme, callback) => { protocolHandler = callback; } },
+    { showOpenDialog: picker || (async () => ({ canceled: true, filePaths: [] })) },
+    'http://localhost:2007',
+  );
+  return { handlers, protocolHandler, fetchCount: () => fetches };
 }
 
 function desktopProtocol({ storePath, picker } = {}) {
@@ -787,9 +735,7 @@ test('opened files stay readable after a restart through the saved grant store',
 
 test('native dialogs report failures and malformed requests without rejecting IPC', async () => {
   const { handlers } = desktopFileHandlers({ picker: async () => { throw new Error('Dialog unavailable'); } });
-  for (const channel of ['open-local-file', 'open-local-file-dialog']) {
-    assert.match((await handlers.get(channel)({})).error, /Dialog unavailable/);
-  }
+  assert.match((await handlers.get('open-local-file')({})).error, /Dialog unavailable/);
   const malformed = await handlers.get('relink-local-file')({}, { oldUrl: 'mfr-local:///%bad' });
   assert.match(malformed.error, /invalid/);
   const result = await handlers.get('relink-local-file')({}, null);
@@ -801,23 +747,16 @@ test('native cloud upload handlers are not registered', () => {
   const desktop = desktopFileHandlers();
   assert.equal(desktop.handlers.has('select-and-upload-file'), false);
   assert.equal(desktop.handlers.has('upload-dropped-file'), false);
+  assert.equal(desktop.handlers.has('open-local-file-dialog'), false);
   assert.equal(desktop.fetchCount(), 0);
 });
 
-test('native registration preserves HTTP failures and rejects successful responses without a file location', async () => {
-  const os = require('node:os');
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-electron-test-'));
-  const filePath = path.join(directory, 'a.pdf');
-  fs.writeFileSync(filePath, 'sample');
-  try {
-    const picker = async () => ({ canceled: false, filePaths: [filePath] });
-    for (const status of [401, 502, 200]) {
-      const desktop = desktopFileHandlers({ picker, fetchResponse: { ok: status === 200, status, json: async () => { throw new Error('Non-JSON response'); } } });
-      const result = await desktop.handlers.get('open-local-file-dialog')({}, 'token');
-      if (status === 200) assert.match(result.error, /no local file location/);
-      else assert.equal(result.status, status);
-    }
-  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+test('mfr-local protocol and permission checks reject paths not opened by the user', async () => {
+  const desktop = desktopFileHandlers();
+  const res = await desktop.protocolHandler({ url: 'mfr-local:///etc/passwd' });
+  assert.equal(res.status, 403);
+  const perm = await desktop.handlers.get('check-file-permission')({}, '/etc/passwd');
+  assert.equal(perm.hasPermission, false);
 });
 
 test('desktop API proxy rejects malformed endpoints and preserves backend statuses', async () => {
