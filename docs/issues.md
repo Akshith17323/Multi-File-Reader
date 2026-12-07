@@ -1,6 +1,6 @@
 # Comprehensive Codebase Issues & Refactoring Backlog
 
-Last reviewed: 2026-12-05
+Last reviewed: 2026-12-07
 
 This document provides an exhaustive inventory of all existing issues, architectural discrepancies, legacy cloud upload dead code, security vulnerabilities, and refactoring tasks to transition **Multi-File-Reader** to the new **Local-First Desktop Reader + Google Drive Companion** architecture. Resolved issues are archived in `docs/issues-archive.md`.
 

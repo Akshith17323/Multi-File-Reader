@@ -27,6 +27,7 @@ import { AlertTriangle, Link2 } from "lucide-react";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
 import { CLOUD_STORAGE_ENABLED, CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
 import ReaderFilePicker from '@/components/ReaderFilePicker';
+import { hydrateBrowserFiles, openBrowserFiles } from '@/services/browserFiles';
 import { DEFAULT_READER_OPTIONS, addReaderTab, getIndexAfterTabClose, readerTabId, readerPanelId } from '@/utils/readerTabs';
 
 function localStorageSafeToken() {
@@ -93,6 +94,11 @@ function ReaderContent() {
 
     // Initialize files from URL params or restore last session
     useEffect(() => {
+        let canceled = false;
+        const initialize = async () => {
+        // Saved browser files need their blob URLs rebuilt before any tab renders.
+        await hydrateBrowserFiles();
+        if (canceled) return;
         if (!filesParam) {
             const lastSession = getLastReaderSession();
             if (lastSession && lastSession.fileUrls.length > 0) {
@@ -112,8 +118,10 @@ function ReaderContent() {
             pendingNavigation.current = incomingUrl;
 
             const files: FileTabData[] = fileUrls.map((url) => {
-                const fileName = getLocalLibraryFiles().find(file => file.url === url)?.name || getFileName(url);
-                const fileType = ReaderFactory.detectFileType(url);
+                const record = getLocalLibraryFiles().find(file => file.url === url);
+                const fileName = record?.name || getFileName(url);
+                // browser:// URLs carry no extension, so the saved content type names the format.
+                const fileType = ReaderFactory.detectFileType(record?.metadata.contentType || url);
 
                 return {
                     id: url,
@@ -133,6 +141,9 @@ function ReaderContent() {
             console.error("Error parsing files:", error);
             router.push("/files");
         }
+        };
+        void initialize();
+        return () => { canceled = true; };
     }, [filesParam, activeParam, router]);
 
     // Update URL and persist session when tabs or active file changes
@@ -346,7 +357,23 @@ function ReaderContent() {
         setNotice(null);
         try {
             if (!(window as any).electronAPI?.invoke) {
-                setNotice({ tone: "info", message: "Local file access is available in the desktop app." });
+                const result = await openBrowserFiles();
+                if (!result.urls.length) {
+                    if (result.skipped) setNotice({ tone: "warning", message: "Only PDF, EPUB, TXT, and Markdown files can be opened." });
+                    return;
+                }
+                const tabs: FileTabData[] = result.urls.map(url => {
+                    const record = getLocalLibraryFiles().find(file => file.url === url);
+                    return { id: url, url, name: record?.name || getFileName(url), type: ReaderFactory.detectFileType(record?.metadata.contentType || url) };
+                });
+                setOpenFiles(prev => tabs.reduce((files, tab) => addReaderTab(files, tab).files, prev));
+                setActiveFileIndex(openFiles.length + tabs.length - 1);
+                setIsPickerOpen(false);
+                setIsSearchOpen(false);
+                setNotice({
+                    tone: "success",
+                    message: `Opened ${tabs.length} ${tabs.length === 1 ? "document" : "documents"} from this computer.`,
+                });
                 return;
             }
 
@@ -610,7 +637,7 @@ function ReaderContent() {
             </div>
             </div>
             {activeFile && !isOffline && !cloudUnavailable && activeStatus === 'error' && <button type="button" className="mfr-button-secondary fixed bottom-6 left-1/2 z-20 -translate-x-1/2" onClick={() => { setReaderStatuses(prev => ({...prev, [activeFile.id]: 'loading'})); setRetryCounts(prev => ({...prev, [activeFile.id]: (prev[activeFile.id] || 0) + 1})); }}>Retry loading document</button>}
-            {isPickerOpen && <ReaderFilePicker onClose={() => setIsPickerOpen(false)} onOpen={addFile} onOpenLocal={isElectron() ? handleOpenLocalFile : undefined} openUrls={openFiles.map(file => file.url)} feedback={notice && <InlineNotice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.message}</InlineNotice>} />}
+            {isPickerOpen && <ReaderFilePicker onClose={() => setIsPickerOpen(false)} onOpen={addFile} onOpenLocal={handleOpenLocalFile} openUrls={openFiles.map(file => file.url)} feedback={notice && <InlineNotice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.message}</InlineNotice>} />}
         </UnifiedReaderLayout>
     );
 }
