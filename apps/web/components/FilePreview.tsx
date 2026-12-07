@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileText, Book, Loader2 } from 'lucide-react';
 import { detectFileType, getDocumentUrl, isLocalFileUrl } from '@/utils/fileUrls';
+import { hydrateBrowserFiles, isBrowserFileUrl } from '@/services/browserFiles';
 import { isElectron } from '@/hooks/useEnvironment';
 import { CLOUD_STORAGE_ENABLED } from '@/config/serviceStatus';
 
@@ -31,12 +32,14 @@ function DocumentPreview({ url, type, thumbnailUrl }: FilePreviewProps) {
 
   useEffect(() => {
     if (cloudUnavailable || unavailable || !visible || preview || !url || (thumbnailUrl && !imageFailed)) return;
-    if (isLocalFileUrl(url) && !isElectron()) return;
+    if (isLocalFileUrl(url) && !isBrowserFileUrl(url) && !isElectron()) return;
     let canceled = false;
     let cleanup: (() => void) | undefined;
     const controller = new AbortController();
     setLoading(true);
     const generate = async (): Promise<Preview> => {
+      await hydrateBrowserFiles();
+      if (canceled) return {};
       const format = detectFileType(type) === 'unsupported' ? detectFileType(url) : detectFileType(type);
       if (format === 'pdf') {
         const { pdfjs } = await import('react-pdf');

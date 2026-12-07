@@ -12,6 +12,7 @@ import { createReaderUrl, getLastReaderSession, removeFileFromReaderSession } fr
 import { removeLocalLibraryFile, updateLocalLibraryFile } from "@/utils/localLibrary";
 import { deleteBookmarkUnified, getLocalBookmark, saveLocalBookmark } from "@/utils/localBookmarks";
 import { isLocalFileUrl, normalizeFileUrl } from "@/utils/fileUrls";
+import { deleteBrowserFile, isBrowserFileUrl, openBrowserFiles } from "@/services/browserFiles";
 import { FileAdapter } from "@/services/fileAdapter";
 import { loadLibraryPage } from "@/services/library";
 import { useEnvironment } from "@/hooks/useEnvironment";
@@ -66,7 +67,6 @@ export default function FilesPage() {
     setError(null);
     try {
       const token = localStorage.getItem("token");
-      if (!token && !isElectron()) { router.replace("/auth/login"); return; }
       const data = await loadLibraryPage(token, { page, limit: 24, sortBy, order: sortOrder, search, type: typeFilter });
       if (version !== requestVersion.current) return;
       if (!Array.isArray(data?.files)) throw new Error("Invalid file list returned by server");
@@ -95,6 +95,17 @@ export default function FilesPage() {
     localPickerBusy.current = true; setOpeningLocal(true);
     setNotice(null);
     try {
+      if (!isDesktop) {
+        const result = await openBrowserFiles();
+        if (result.urls.length) await fetchFiles();
+        setNotice({
+          tone: result.skipped ? "warning" : result.urls.length ? "success" : "info",
+          message: result.urls.length
+            ? `${result.urls.length} local ${result.urls.length === 1 ? "file" : "files"} added.`
+            : "No readable PDF, EPUB, TXT, or Markdown files found.",
+        });
+        return;
+      }
       const result = await FileAdapter.openLocalFiles(folder);
       if (!result) return;
       if (result.files.length) await fetchFiles();
@@ -129,6 +140,7 @@ export default function FilesPage() {
         if (localStorage.getItem("token") !== token) return;
         removeLocalLibraryFile(deletingFile.url);
         removeFileFromReaderSession(deletingFile.url);
+        if (isBrowserFileUrl(deletingFile.url)) await deleteBrowserFile(deletingFile.url);
         setFiles(prev => prev.filter(file => file.id !== deletingFile.id));
         await fetchFiles();
         setNotice({ tone: "success", message: "File deleted successfully." });
@@ -164,13 +176,13 @@ export default function FilesPage() {
 
   const handleRead = (file: FileData) => {
     if (!CLOUD_STORAGE_ENABLED && !isLocalFileUrl(file.url)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
-    if (isLocalFileUrl(file.url) && !isElectron()) { setNotice({ tone: "info", message: "Open this local file in the desktop app." }); return; }
+    if (isLocalFileUrl(file.url) && !isBrowserFileUrl(file.url) && !isElectron()) { setNotice({ tone: "info", message: "Open this local file in the desktop app." }); return; }
     router.push(createReaderUrl([file.url]));
   };
 
   const handleOpenInNewTab = (file: FileData) => {
     if (!CLOUD_STORAGE_ENABLED && !isLocalFileUrl(file.url)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
-    if (isLocalFileUrl(file.url) && !isElectron()) { setNotice({ tone: "info", message: "Open this local file in the desktop app." }); return; }
+    if (isLocalFileUrl(file.url) && !isBrowserFileUrl(file.url) && !isElectron()) { setNotice({ tone: "info", message: "Open this local file in the desktop app." }); return; }
     const urls = getLastReaderSession()?.fileUrls || [];
     const existing = urls.indexOf(file.url);
     if (existing >= 0) router.push(createReaderUrl(urls, existing));
@@ -199,11 +211,11 @@ export default function FilesPage() {
           title="Library"
           description="Browse, search, and continue reading your documents"
           action={<div className="flex flex-wrap gap-2">
+            <button disabled={openingLocal} onClick={() => openLocal()} className="mfr-button-primary"><Monitor size={16} />{openingLocal ? 'Opening…' : isDesktop ? 'Open local files' : 'Open files'}</button>
             {isDesktop && <>
-              <button disabled={openingLocal} onClick={() => openLocal()} className="mfr-button-primary"><Monitor size={16} />{openingLocal ? 'Opening…' : 'Open local files'}</button>
               <button disabled={openingLocal} onClick={() => openLocal(true)} className="mfr-button-secondary"><FolderOpen size={16} />Open folder</button>
+              <button onClick={() => router.push("/fileupload")} className="mfr-button-secondary"><FolderOpen size={16} />Add files</button>
             </>}
-            <button onClick={() => router.push("/fileupload")} className={isDesktop ? "mfr-button-secondary" : "mfr-button-primary"}><FolderOpen size={16} />Add files</button>
           </div>}
         />
 
@@ -283,7 +295,7 @@ export default function FilesPage() {
               <p className="text-foreground-muted text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
                 {search || typeFilter
                   ? "Try clearing your search query or format filter to discover your documents."
-                  : isDesktop ? "Open local files or a folder to start your library." : "Google Drive import is coming soon. For now, read local PDF, EPUB, and TXT files in the desktop app."}
+                  : isDesktop ? "Open local files or a folder to start your library." : "Open a PDF, EPUB, TXT, or Markdown file from this computer. It stays in your browser and never gets uploaded."}
               </p>
             </div>
 
@@ -308,10 +320,10 @@ export default function FilesPage() {
 
             <div className="pt-1">
               <button
-                onClick={() => router.push("/fileupload")}
+                onClick={() => openLocal()}
                 className="mfr-button-primary"
               >
-                <span>{isDesktop ? "Add your first files" : "Explore file sources"}</span>
+                <span>{isDesktop ? "Add your first files" : "Open your first file"}</span>
               </button>
             </div>
           </div>
