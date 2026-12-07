@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { FileText, Book, Loader2 } from 'lucide-react';
-import { detectFileType, getDocumentUrl, isLocalFileUrl } from '@/utils/fileUrls';
+import { detectFileType, getDocumentUrl, isLegacyCloudUrl, isLocalFileUrl } from '@/utils/fileUrls';
 import { isElectron } from '@/hooks/useEnvironment';
-import { CLOUD_STORAGE_ENABLED } from '@/config/serviceStatus';
 
 type Preview = { image?: string; text?: string };
 const previews = new Map<string, Preview>();
@@ -19,7 +18,7 @@ function DocumentPreview({ url, type, thumbnailUrl }: FilePreviewProps) {
   const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const cloudUnavailable = !!url && !CLOUD_STORAGE_ENABLED && !isLocalFileUrl(url);
+  const cloudUnavailable = !!url && isLegacyCloudUrl(url);
 
   useEffect(() => {
     const observer = new IntersectionObserver(entries => {

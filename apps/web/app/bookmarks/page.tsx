@@ -6,11 +6,11 @@ import { apiClient } from "@/services/apiClient";
 import { getLocalBookmarksMap, mergeBookmarks, deleteBookmarkUnified } from "@/utils/localBookmarks";
 import { createReaderUrl } from "@/utils/readerSession";
 import { isElectron } from "@/hooks/useEnvironment";
-import { isLocalFileUrl } from "@/utils/fileUrls";
+import { isLocalFileUrl, isLegacyCloudUrl } from "@/utils/fileUrls";
 import { BookOpen, Trash2, Clock, FileText, Layers, ArrowRight, BookmarkCheck } from "lucide-react";
 import AppShell, { PageHeader } from "@/components/ui/AppShell";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
-import { CLOUD_STORAGE_ENABLED, CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
+import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
 
 interface Bookmark {
     id: string;
@@ -91,7 +91,7 @@ export default function BookmarksPage() {
     };
 
     const handleContinueReading = (bookmark: Bookmark) => {
-        if (!CLOUD_STORAGE_ENABLED && !isLocalFileUrl(bookmark.fileUrl)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
+        if (isLegacyCloudUrl(bookmark.fileUrl)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
         if (isLocalFileUrl(bookmark.fileUrl) && !isElectron()) { setNotice({ tone: "info", message: "Open this local document in the desktop app." }); return; }
         router.push(createReaderUrl([bookmark.fileUrl]));
     };

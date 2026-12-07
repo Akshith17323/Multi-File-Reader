@@ -18,14 +18,14 @@ import { isElectron } from "@/hooks/useEnvironment";
 import { saveLocalFileToLibrary, updateLocalLibraryFile } from "@/utils/localLibrary";
 import { getBookmarkUnified, saveBookmarkUnified, deleteBookmarkUnified, flushBookmarkSync } from "@/utils/localBookmarks";
 import { saveReaderSession, getLastReaderSession, clearReaderSession, createReaderUrl, parseReaderFiles, clampActiveIndex } from "@/utils/readerSession";
-import { getFileName, normalizeFileUrl, isLocalFileUrl } from "@/utils/fileUrls";
+import { getFileName, normalizeFileUrl, isLocalFileUrl, isLegacyCloudUrl } from "@/utils/fileUrls";
 import { getLocalLibraryFiles } from "@/utils/localLibrary";
 import { apiClient } from "@/services/apiClient";
 import { DocumentSearch } from "@/components/DocumentSearch";
 import { migrateLocalAnnotations } from "@/utils/localAnnotations";
 import { AlertTriangle, Link2 } from "lucide-react";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
-import { CLOUD_STORAGE_ENABLED, CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
+import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
 import ReaderFilePicker from '@/components/ReaderFilePicker';
 import { DEFAULT_READER_OPTIONS, addReaderTab, getIndexAfterTabClose, readerTabId, readerPanelId } from '@/utils/readerTabs';
 
@@ -224,7 +224,7 @@ function ReaderContent() {
     }, [activeFileIndex, openFiles, isInitialized]);
 
     const activeFile = openFiles[activeFileIndex];
-    const cloudUnavailable = !!activeFile && !CLOUD_STORAGE_ENABLED && !isLocalFileUrl(activeFile.url);
+    const cloudUnavailable = !!activeFile && isLegacyCloudUrl(activeFile.url);
     const activeLocation = activeFile ? tabStates[activeFile.id] : undefined;
     const activeStatus = activeFile ? readerStatuses[activeFile.id] || 'loading' : 'loading';
     useEffect(() => {
@@ -580,7 +580,7 @@ function ReaderContent() {
                 {/* Multi-Tab Polymorphic Reader Container */}
                 <div className="relative w-full h-full overflow-hidden">
                     {activeFile && !cloudUnavailable && !loadedBookmarks[activeFile.id] && <div role="status" className="flex h-full items-center justify-center text-sm text-foreground-muted">Restoring reading position…</div>}
-                    {openFiles.filter(file => loadedBookmarks[file.id] && startedTabs[file.id] && (CLOUD_STORAGE_ENABLED || isLocalFileUrl(file.url))).map((file) => {
+                    {openFiles.filter(file => loadedBookmarks[file.id] && startedTabs[file.id] && !isLegacyCloudUrl(file.url)).map((file) => {
                         const index = openFiles.findIndex(item => item.id === file.id);
                         const isActive = index === activeFileIndex;
                         return (
