@@ -153,7 +153,7 @@ export default function UnifiedReaderLayout(props: Props) {
         }}><GripVertical aria-hidden="true" size={12} className="text-foreground-muted" /></div>}
 
       <div ref={contentRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col [--reader-controls-height:76px]">
-      {activeFile && <div ref={controlsRef} aria-label="Reader controls" className="absolute inset-x-3 bottom-3 z-30 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-border-subtle bg-surface/85 px-3 py-2 shadow-lg backdrop-blur-2xl sm:inset-x-5 sm:px-5">
+      {activeFile && <div ref={controlsRef} aria-label="Reader controls" className="absolute inset-x-3 bottom-3 z-30 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2 shadow-sm sm:inset-x-5 sm:px-5">
         {(isPdf || isEpub || isText) && <div className="flex items-center gap-1">
           <button type="button" onClick={props.onPrevPage} aria-label="Previous page" title="Previous page" disabled={!ready || props.atStart || (isPdf && (currentPage || 1) <= 1)} className={iconClass}><ChevronLeft size={18} /></button>
           {isPdf ? <form className="flex items-center gap-2 text-xs" onSubmit={event => {

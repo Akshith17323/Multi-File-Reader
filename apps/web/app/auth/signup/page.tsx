@@ -231,7 +231,7 @@ function Signuppage() {
                             aria-label={showPassword ? "Hide password" : "Show password"}
                             onClick={() => setShowPassword(!showPassword)}
                             disabled={isLoading}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-all duration-200 disabled:opacity-50"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
                         >
                             {showPassword ? <EyeClosed size={15} /> : <Eye size={15} />}
                         </button>
@@ -252,11 +252,9 @@ function Signuppage() {
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
                             disabled={isLoading}
-                            className={`mfr-input pr-10 ${passwordsDontMatch
-                                ? "border-foreground focus:border-foreground focus:ring-2 focus:ring-foreground/20"
-                                : passwordsMatch
-                                    ? "border-foreground focus:border-foreground focus:ring-2 focus:ring-foreground/20"
-                                    : "border-border-subtle focus:border-primary focus:ring-2 focus:ring-primary-glow"
+                            className={`mfr-input pr-10 ${passwordsDontMatch || passwordsMatch
+                                ? "border-foreground focus:border-foreground"
+                                : ""
                                 }`}
                         />
                         <button
@@ -264,21 +262,21 @@ function Signuppage() {
                             aria-label={showConfirmPassword ? "Hide confirmation password" : "Show confirmation password"}
                             onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                             disabled={isLoading}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-all duration-200 disabled:opacity-50"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
                         >
                             {showConfirmPassword ? <EyeClosed size={15} /> : <Eye size={15} />}
                         </button>
                     </div>
                     {/* Password Match Indicator */}
                     {passwordsMatch && (
-                        <div className="mt-1 flex items-center gap-1.5 text-foreground text-[11px] font-medium">
-                            <CheckCircle2 size={13} />
+                        <div className="mt-1 flex items-center gap-1.5 text-foreground text-xs font-medium">
+                            <CheckCircle2 size={14} strokeWidth={1.5} />
                             <span>Passwords match</span>
                         </div>
                     )}
                     {passwordsDontMatch && (
-                        <div className="mt-1 flex items-center gap-1.5 text-foreground text-[11px] font-medium">
-                            <AlertCircle size={13} />
+                        <div className="mt-1 flex items-center gap-1.5 text-foreground text-xs font-medium">
+                            <AlertCircle size={14} strokeWidth={1.5} />
                             <span>Passwords do not match</span>
                         </div>
                     )}
@@ -288,16 +286,15 @@ function Signuppage() {
                 <button
                     type="submit"
                     disabled={isLoading}
-                    className="mfr-button-primary w-full group overflow-hidden"
+                    className="mfr-button-primary w-full"
                 >
-                    <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
                     {isLoading ? (
                         <>
-                            <Loader2 className="animate-spin" size={16} />
-                            <span>Creating account...</span>
+                            <Loader2 className="animate-spin" size={16} strokeWidth={1.5} />
+                            <span>Creating account…</span>
                         </>
                     ) : (
-                        "Sign Up"
+                        "Create account"
                     )}
                 </button>
             </form>
@@ -305,7 +302,7 @@ function Signuppage() {
             {/* Divider */}
             <div className="my-2.5 flex items-center gap-3">
                 <div className="flex-1 h-px bg-border-subtle"></div>
-                <span className="text-foreground-muted text-[11px] font-semibold">OR</span>
+                <span className="text-foreground-subtle text-xs font-medium">or</span>
                 <div className="flex-1 h-px bg-border-subtle"></div>
             </div>
 
@@ -324,7 +321,7 @@ function Signuppage() {
                     Already have an account?{" "}
                     <Link
                         href="/auth/login"
-                        className="text-primary hover:text-primary-hover font-bold transition-all duration-200"
+                        className="text-primary hover:text-primary-hover font-medium transition-colors"
                     >
                         Log in
                     </Link>

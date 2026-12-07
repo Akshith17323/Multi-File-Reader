@@ -20,7 +20,7 @@ export function parseReaderFiles(value: string | null): string[] {
   catch { urls = value.split(","); }
   if (!Array.isArray(urls)) return [];
   return [...new Set(urls.filter((url): url is string => typeof url === "string" && url.trim().length > 0)
-    .map(normalizeFileUrl).filter(url => /^(https?:|mfr-local:|blob:|data:)/.test(url)))];
+    .map(normalizeFileUrl).filter(url => /^(https?:|mfr-local:|browser:|blob:|data:)/.test(url)))];
 }
 
 export function createReaderUrl(fileUrls: string[], activeIndex = 0): string {

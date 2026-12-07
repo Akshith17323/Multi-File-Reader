@@ -5,6 +5,7 @@ import { BookOpen, FileText, FolderOpen, Loader2, X } from 'lucide-react';
 import { loadLibraryPage } from '@/services/library';
 import { getLocalLibraryFiles } from '@/utils/localLibrary';
 import { detectFileType, isLegacyCloudUrl, isLocalFileUrl, normalizeFileUrl } from '@/utils/fileUrls';
+import { isBrowserFileUrl } from '@/services/browserFiles';
 import { isElectron } from '@/hooks/useEnvironment';
 import Link from 'next/link';
 import type { FileTabData } from './readers/types';
@@ -29,7 +30,7 @@ export default function ReaderFilePicker({ onClose, onOpen, onOpenLocal, openUrl
       const local = getLocalLibraryFiles().filter(file => file.name.toLowerCase().includes(search.toLowerCase()));
       const toTab = (file: { name: string; url: string }): FileTabData => {
         const url = normalizeFileUrl(file.url);
-        return { id: url, name: file.name, url, type: detectFileType(url) };
+        return { id: url, name: file.name, url, type: detectFileType(file.name) };
       };
       try {
         const token = localStorage.getItem('token');
@@ -65,7 +66,7 @@ export default function ReaderFilePicker({ onClose, onOpen, onOpenLocal, openUrl
       </div>
       <div className="min-h-20 px-4 pb-4" aria-busy={loading}>
         {loading ? <div role="status" className="flex items-center justify-center gap-2 p-6 text-sm text-foreground-muted"><Loader2 size={18} className="animate-spin"/>Loading library…</div> : files.length ? files.map(file => {
-          const localOnly = isLocalFileUrl(file.url) && !isElectron();
+          const localOnly = isLocalFileUrl(file.url) && !isBrowserFileUrl(file.url) && !isElectron();
           const cloudUnavailable = isLegacyCloudUrl(file.url);
           const unavailable = localOnly || cloudUnavailable;
           const unavailableReason = cloudUnavailable ? 'Legacy hosted document unavailable' : 'Available in the desktop app';

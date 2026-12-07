@@ -7,6 +7,7 @@ import { getLocalBookmarksMap, mergeBookmarks, deleteBookmarkUnified } from "@/u
 import { createReaderUrl } from "@/utils/readerSession";
 import { isElectron } from "@/hooks/useEnvironment";
 import { isLocalFileUrl, isLegacyCloudUrl } from "@/utils/fileUrls";
+import { isBrowserFileUrl } from "@/services/browserFiles";
 import { BookOpen, Trash2, Clock, FileText, Layers, ArrowRight, BookmarkCheck } from "lucide-react";
 import AppShell, { PageHeader } from "@/components/ui/AppShell";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
@@ -37,12 +38,6 @@ export default function BookmarksPage() {
 
         try {
             const token = localStorage.getItem("token");
-            if (!token && !isElectron()) {
-                router.push("/auth/login");
-                setLoading(false);
-                return;
-            }
-
             const local = getLocalBookmarksMap();
             const remote = token ? (await apiClient.getAllBookmarks(token)).bookmarks || [] : [];
             setBookmarks(mergeBookmarks(remote, local).map(bookmark => ({ ...bookmark, id: bookmark.fileUrl, fileName: bookmark.fileName || "Untitled document", lastRead: bookmark.lastRead || "" })));
@@ -63,7 +58,6 @@ export default function BookmarksPage() {
 
     useEffect(() => {
         fetchBookmarks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const handleDelete = (bookmark: Bookmark) => {
@@ -92,7 +86,7 @@ export default function BookmarksPage() {
 
     const handleContinueReading = (bookmark: Bookmark) => {
         if (isLegacyCloudUrl(bookmark.fileUrl)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
-        if (isLocalFileUrl(bookmark.fileUrl) && !isElectron()) { setNotice({ tone: "info", message: "Open this local document in the desktop app." }); return; }
+        if (isLocalFileUrl(bookmark.fileUrl) && !isBrowserFileUrl(bookmark.fileUrl) && !isElectron()) { setNotice({ tone: "info", message: "Open this local document in the desktop app." }); return; }
         router.push(createReaderUrl([bookmark.fileUrl]));
     };
 
@@ -234,14 +228,14 @@ export default function BookmarksPage() {
                                         {/* Progress Bar */}
                                         <div>
                                             <div className="flex justify-between items-center mb-1">
-                                                <span className="text-[11px] font-medium text-foreground-muted">Progress</span>
-                                                <span className="text-[11px] font-mono tabular-nums text-foreground">
+                                                <span className="text-xs font-medium text-foreground-muted">Progress</span>
+                                                <span className="text-xs font-mono tabular-nums text-foreground">
                                                     {getProgressText(bookmark)}
                                                 </span>
                                             </div>
                                             <div className="w-full h-1 bg-surface-hover rounded-full overflow-hidden border border-border-subtle">
                                                 <div
-                                                    className="h-full bg-primary shadow-[0_0_8px_var(--color-primary-glow)] transition-all duration-300"
+                                                    className="h-full bg-primary transition-[width] duration-300"
                                                     style={{ width: `${Math.min(100, Math.max(0, bookmark.progress || 0))}%` }}
                                                 />
                                             </div>

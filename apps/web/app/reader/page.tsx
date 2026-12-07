@@ -27,6 +27,7 @@ import { AlertTriangle, Link2 } from "lucide-react";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
 import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
 import ReaderFilePicker from '@/components/ReaderFilePicker';
+import { hydrateBrowserFiles, openBrowserFiles } from '@/services/browserFiles';
 import { DEFAULT_READER_OPTIONS, addReaderTab, getIndexAfterTabClose, readerTabId, readerPanelId } from '@/utils/readerTabs';
 
 function localStorageSafeToken() {
@@ -93,6 +94,11 @@ function ReaderContent() {
 
     // Initialize files from URL params or restore last session
     useEffect(() => {
+        let canceled = false;
+        const initialize = async () => {
+        // Saved browser files need their blob URLs rebuilt before any tab renders.
+        await hydrateBrowserFiles();
+        if (canceled) return;
         if (!filesParam) {
             const lastSession = getLastReaderSession();
             if (lastSession && lastSession.fileUrls.length > 0) {
@@ -112,8 +118,10 @@ function ReaderContent() {
             pendingNavigation.current = incomingUrl;
 
             const files: FileTabData[] = fileUrls.map((url) => {
-                const fileName = getLocalLibraryFiles().find(file => file.url === url)?.name || getFileName(url);
-                const fileType = ReaderFactory.detectFileType(url);
+                const record = getLocalLibraryFiles().find(file => file.url === url);
+                const fileName = record?.name || getFileName(url);
+                // browser:// URLs carry no extension, so the saved content type names the format.
+                const fileType = ReaderFactory.detectFileType(record?.metadata.contentType || url);
 
                 return {
                     id: url,
@@ -133,6 +141,9 @@ function ReaderContent() {
             console.error("Error parsing files:", error);
             router.push("/files");
         }
+        };
+        void initialize();
+        return () => { canceled = true; };
     }, [filesParam, activeParam, router]);
 
     // Update URL and persist session when tabs or active file changes
@@ -346,7 +357,23 @@ function ReaderContent() {
         setNotice(null);
         try {
             if (!(window as any).electronAPI?.invoke) {
-                setNotice({ tone: "info", message: "Local file access is available in the desktop app." });
+                const result = await openBrowserFiles();
+                if (!result.urls.length) {
+                    if (result.skipped) setNotice({ tone: "warning", message: "Only PDF, EPUB, TXT, and Markdown files can be opened." });
+                    return;
+                }
+                const tabs: FileTabData[] = result.urls.map(url => {
+                    const record = getLocalLibraryFiles().find(file => file.url === url);
+                    return { id: url, url, name: record?.name || getFileName(url), type: ReaderFactory.detectFileType(record?.metadata.contentType || url) };
+                });
+                setOpenFiles(prev => tabs.reduce((files, tab) => addReaderTab(files, tab).files, prev));
+                setActiveFileIndex(openFiles.length + tabs.length - 1);
+                setIsPickerOpen(false);
+                setIsSearchOpen(false);
+                setNotice({
+                    tone: "success",
+                    message: `Opened ${tabs.length} ${tabs.length === 1 ? "document" : "documents"} from this computer.`,
+                });
                 return;
             }
 
@@ -535,24 +562,24 @@ function ReaderContent() {
                 <div className="relative h-full w-full">
                 {cloudUnavailable && <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-background p-4 sm:p-6"><InlineNotice tone="warning" title="Hosted cloud document unavailable" className="max-w-2xl" action={<Link href="/fileupload" className="mfr-button-secondary">Add files</Link>}>{CLOUD_STORAGE_UNAVAILABLE_MESSAGE}</InlineNotice></div>}
                 {isOffline && <div className="absolute inset-0 z-30 flex h-full w-full items-center justify-center overflow-y-auto bg-background p-4 text-foreground sm:p-6">
-                    <div className="mfr-panel relative z-10 max-w-xl w-full mx-auto rounded-3xl p-5 sm:p-8 shadow-sm flex flex-col items-center text-center">
-                        <div className="w-16 h-16 rounded-2xl bg-foreground/15 border border-foreground/30 flex items-center justify-center text-foreground mb-5 shadow-[0_0_30px_var(--primary-glow)]">
-                            <AlertTriangle size={34} className="animate-pulse" />
+                    <div className="mfr-panel relative z-10 max-w-xl w-full mx-auto rounded-2xl p-5 sm:p-8 flex flex-col items-center text-center">
+                        <div className="w-12 h-12 rounded-xl bg-surface-hover border border-border-subtle flex items-center justify-center text-foreground-muted mb-4">
+                            <AlertTriangle size={24} strokeWidth={1.5} />
                         </div>
 
-                        <h2 className="text-2xl font-extrabold tracking-tight text-foreground mb-2">
+                        <h2 className="text-2xl font-medium tracking-tight text-foreground mb-2">
                             File unavailable
                         </h2>
 
-                        <p className="text-foreground-muted text-sm sm:text-base max-w-md mb-6 leading-relaxed">
+                        <p className="text-foreground-muted text-sm max-w-md mb-6 leading-relaxed">
                             This file could not be found on your computer. It may have been moved, renamed, or deleted.
                         </p>
 
-                        <div className="w-full bg-background/80 border border-border-subtle rounded-2xl p-4 mb-8 text-left">
-                            <span className="text-[11px] font-bold text-foreground-muted uppercase tracking-wider block mb-1">
+                        <div className="w-full bg-background border border-border-subtle rounded-xl p-4 mb-6 text-left">
+                            <span className="text-xs font-medium text-foreground-muted block mb-1.5">
                                 Last file location
                             </span>
-                            <p className="font-mono text-xs sm:text-sm text-foreground break-all select-text bg-surface/50 p-2.5 rounded-xl border border-border-subtle">
+                            <p className="font-mono text-xs sm:text-sm text-foreground break-all select-text bg-surface p-2.5 rounded-lg border border-border-subtle">
                                 {offlinePath}
                             </p>
                         </div>
@@ -610,7 +637,7 @@ function ReaderContent() {
             </div>
             </div>
             {activeFile && !isOffline && !cloudUnavailable && activeStatus === 'error' && <button type="button" className="mfr-button-secondary fixed bottom-6 left-1/2 z-20 -translate-x-1/2" onClick={() => { setReaderStatuses(prev => ({...prev, [activeFile.id]: 'loading'})); setRetryCounts(prev => ({...prev, [activeFile.id]: (prev[activeFile.id] || 0) + 1})); }}>Retry loading document</button>}
-            {isPickerOpen && <ReaderFilePicker onClose={() => setIsPickerOpen(false)} onOpen={addFile} onOpenLocal={isElectron() ? handleOpenLocalFile : undefined} openUrls={openFiles.map(file => file.url)} feedback={notice && <InlineNotice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.message}</InlineNotice>} />}
+            {isPickerOpen && <ReaderFilePicker onClose={() => setIsPickerOpen(false)} onOpen={addFile} onOpenLocal={handleOpenLocalFile} openUrls={openFiles.map(file => file.url)} feedback={notice && <InlineNotice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.message}</InlineNotice>} />}
         </UnifiedReaderLayout>
     );
 }

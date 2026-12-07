@@ -2,12 +2,14 @@ import { apiClient } from '@/services/apiClient';
 import { isElectron } from '@/hooks/useEnvironment';
 import { getLocalLibraryFiles, type LocalFileRecord } from '@/utils/localLibrary';
 import { getDocumentUrl, normalizeFileUrl } from '@/utils/fileUrls';
+import { isBrowserFileUrl } from '@/services/browserFiles';
 
 export type LibraryFile = LocalFileRecord & { thumbnailUrl?: string };
 interface LibraryQuery { search?: string; type?: string; page: number; limit: number; sortBy?: string; order?: string }
 
 export async function loadLibraryPage(token: string | null, query: LibraryQuery) {
-  const local = isElectron() ? getLocalLibraryFiles() : [];
+  // Browser-picked files live in IndexedDB, so the web app can list them without a server.
+  const local = getLocalLibraryFiles().filter(file => isElectron() || isBrowserFileUrl(file.url));
   const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)]));
   let cloud: LibraryFile[] = [];
   let warning = '';
