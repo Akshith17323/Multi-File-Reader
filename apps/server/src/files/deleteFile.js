@@ -1,6 +1,4 @@
-const { bucket, bucketName } = require("../gcs");
 const prisma = require('../prisma');
-const { getStorageObjectPath } = require('../utils/fileTypes');
 
 async function deleteFile(req, res) {
     console.log("[Delete] deleteFile handler called");
@@ -26,12 +24,6 @@ async function deleteFile(req, res) {
         if (!dbFile) {
             console.warn("[Delete] File not found in database or access denied");
             return res.status(404).json({ message: "File not found or access denied" });
-        }
-
-        // Only remove objects from this application's bucket for cloud files.
-        if (dbFile.source === "CLOUD") {
-            const paths = [dbFile.fileUrl, dbFile.thumbnailUrl].map(url => getStorageObjectPath(url, bucketName)).filter(Boolean);
-            await Promise.all(paths.map(objectPath => bucket.file(objectPath).delete({ ignoreNotFound: true })));
         }
 
         await prisma.$transaction(async (tx) => {

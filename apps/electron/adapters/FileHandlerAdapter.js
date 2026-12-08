@@ -1,10 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL, fileURLToPath } = require('url');
-const { getDocumentType, toLocalUrl } = require('../../server/src/utils/fileTypes');
+const { getDocumentType, toLocalUrl, formatBytes } = require('../../server/src/utils/fileTypes');
 const { net, BrowserWindow } = require('electron');
 
 let isRegistered = false;
+
+// Enough for a large personal library without the store growing without bound.
+const MAX_ALLOWED_FILES = 5000;
 
 function extractPathFromLocalUrl(rawUrl, platform = process.platform) {
   if (!rawUrl || typeof rawUrl !== 'string') return '';
@@ -25,7 +28,7 @@ function extractPathFromLocalUrl(rawUrl, platform = process.platform) {
   return platform === 'win32' ? path.win32.normalize(filePath) : filePath;
 }
 
-function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, maybeBackend) {
+function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, maybeBackend, { storePath } = {}) {
   if (isRegistered) return;
   isRegistered = true;
 
@@ -39,6 +42,34 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
       return { ok: false, canceled: false, error: error.message || 'The desktop action failed' };
     }
   });
+  // A file is readable through mfr-local only after the user opened it in a native
+  // dialog. Paths are stored resolved, so a symlink swapped in later is denied.
+  // short: a new file created at an allowed path stays readable, and existing
+  // library files need one re-pick after upgrading, when to revisit grants by inode.
+  const allowedFiles = new Set();
+  if (storePath) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(storePath, 'utf8'));
+      if (Array.isArray(saved)) saved.forEach(entry => { if (typeof entry === 'string') allowedFiles.add(entry); });
+    } catch {
+      // First run, or an unreadable store: start with nothing allowed.
+    }
+  }
+  const allowFile = async filePath => {
+    let canonical;
+    try { canonical = await fs.promises.realpath(filePath); }
+    catch { return; } // The caller reports unreadable picks.
+    allowedFiles.delete(canonical);
+    allowedFiles.add(canonical);
+    while (allowedFiles.size > MAX_ALLOWED_FILES) allowedFiles.delete(allowedFiles.values().next().value);
+    if (!storePath) return;
+    try {
+      fs.mkdirSync(path.dirname(storePath), { recursive: true });
+      fs.writeFileSync(storePath, JSON.stringify([...allowedFiles]));
+    } catch (err) {
+      console.error('[mfr-local] Could not save allowed files:', err.message);
+    }
+  };
   const readableFile = async filePath => {
     if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) throw new Error('Choose a file on your computer');
     await fs.promises.access(filePath, fs.constants.R_OK);
@@ -52,6 +83,7 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
     const fileName = path.basename(filePath);
     const fileType = getDocumentType(fileName);
     if (!fileType) throw new Error('Choose a PDF, EPUB, or TXT file');
+    await allowFile(filePath);
     return { fileName, fileSize: stat.size, fileType, url: toLocalUrl(filePath) };
   };
 
@@ -88,57 +120,6 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
     });
   }
 
-  // Local File Picker (Saves metadata via /localUpload instead of uploading blob)
-  handle('open-local-file-dialog', async (event, token) => {
-    const win = getWindow(event);
-    const dialogOptions = {
-      title: 'Open local file',
-      properties: ['openFile'],
-      filters: [
-        { name: 'Documents', extensions: ['pdf', 'epub', 'txt'] }
-      ]
-    };
-    const { canceled, filePaths } = win
-      ? await dialog.showOpenDialog(win, dialogOptions)
-      : await dialog.showOpenDialog(dialogOptions);
-
-    if (canceled || filePaths.length === 0) return { ok: false, error: "Canceled" };
-
-    const filePath = filePaths[0];
-    const fileName = path.basename(filePath);
-
-    try {
-      const stat = await readableFile(filePath);
-      const fileType = getDocumentType(fileName);
-      if (!fileType) return { ok: false, error: 'Choose a PDF, EPUB, or TXT file' };
-      // Send metadata to the backend to register the local file
-      const response = await fetch(`${BACKEND_URL}/localUpload`, {
-        signal: AbortSignal.timeout(15000),
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          fileName,
-          fileType,
-          fileSize: stat.size,
-          localId: filePath,
-          fileUrl: toLocalUrl(filePath)
-        })
-      });
-
-      const data = await response.json().catch(() => null);
-      if (!response.ok) return { ok: false, status: response.status, error: data?.error || data?.message || 'Failed to register local file' };
-      if (!data?.file?.fileUrl) return { ok: false, error: 'The server returned no local file location' };
-
-      return { ok: true, data };
-    } catch (err) {
-      console.error('Local File Error:', err);
-      return { ok: false, error: err.message };
-    }
-  });
-
   // Explicit native file picker for local files (prompts OS dialog & grants file access)
   handle('open-local-file', async (event) => {
     const win = getWindow(event);
@@ -164,6 +145,7 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
     try {
       const stat = await readableFile(filePath);
       const fileType = getDocumentType(fileName) || 'application/octet-stream';
+      await allowFile(filePath);
 
       return {
         canceled: false,
@@ -188,7 +170,11 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
   // Check file permission IPC handler
   handle('check-file-permission', async (event, filePath) => {
     try {
-      await readableFile(extractPathFromLocalUrl(filePath));
+      const resolved = extractPathFromLocalUrl(filePath);
+      if (typeof resolved !== 'string' || !path.isAbsolute(resolved)) return { hasPermission: false, error: 'Choose a file on your computer' };
+      const realPath = await fs.promises.realpath(resolved).catch(() => null);
+      if (!realPath || !allowedFiles.has(realPath)) return { hasPermission: false, error: 'This file was not opened in MultiReader' };
+      await readableFile(realPath);
       return { hasPermission: true };
     } catch (err) {
       return { hasPermission: false, error: err.message };
@@ -217,7 +203,14 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
       let filePath = url;
       try {
         filePath = extractPathFromLocalUrl(url);
-        await readableFile(filePath);
+        const realPath = typeof filePath === 'string' && path.isAbsolute(filePath)
+          ? await fs.promises.realpath(filePath).catch(() => null)
+          : null;
+        if (!realPath || !allowedFiles.has(realPath)) {
+          results[url] = { exists: false, isLocal: true, readable: false, path: filePath, error: 'This file was not opened in MultiReader' };
+          continue;
+        }
+        await readableFile(realPath);
         results[url] = { exists: true, isLocal: true, readable: true, path: filePath };
       } catch (err) {
         results[url] = {
@@ -279,14 +272,7 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
       const newExt = path.extname(newPath).toLowerCase();
       if (ext && newExt !== `.${ext}`) return { canceled: false, error: 'Choose a file with the same format as the original document' };
       const fileType = getDocumentType(newFileName) || 'application/octet-stream';
-
-      const formatSize = (bytes) => {
-        if (!bytes || bytes === 0) return '0 B';
-        const k = 1024;
-        const sizes = ['B', 'KB', 'MB', 'GB'];
-        const i = Math.min(sizes.length - 1, Math.max(0, Math.floor(Math.log(bytes) / Math.log(k))));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-      };
+      await allowFile(newPath);
 
       return {
         canceled: false,
@@ -294,7 +280,7 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
         newUrl: toLocalUrl(newPath),
         newPath,
         fileName: newFileName,
-        fileSize: formatSize(stat.size),
+        fileSize: formatBytes(stat.size),
         rawSize: stat.size,
         fileType,
       };
@@ -310,7 +296,8 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
     }
   });
 
-  // Register secure protocol to read local files natively via absolute path
+  // Register secure protocol to read local files natively via absolute path.
+  // Only paths the user opened through a native dialog are served.
   protocol.handle('mfr-local', async (request) => {
     let filePath;
     try {
@@ -320,16 +307,38 @@ function registerFileHandlers(ipcMain, protocol, dialog, maybeWindowOrBackend, m
       return new Response('Invalid local file URL', { status: 400 });
     }
 
+    // Resolve links before checking, so a symlink cannot redirect an allowed path.
+    let realPath;
     try {
-      const stat = await fs.promises.stat(filePath);
-      if (!stat.isFile()) return new Response('The location is not a file', { status: 400 });
-      await fs.promises.access(filePath, fs.constants.R_OK);
-      return await net.fetch(pathToFileURL(filePath).href, { method: request.method, headers: request.headers });
+      realPath = await fs.promises.realpath(filePath);
     } catch (err) {
       if (err.code === 'ENOENT' || err.code === 'ENOTDIR') {
         return new Response('File not found on your computer', { status: 404 });
       }
-      console.error('[mfr-local] File permission error for path:', filePath, err);
+      console.error('[mfr-local] Could not resolve path:', filePath, err);
+      return new Response('File read permission denied', {
+        status: 403,
+        headers: { 'Content-Type': 'text/plain' },
+      });
+    }
+
+    if (!allowedFiles.has(realPath)) {
+      return new Response('This file was not opened in MultiReader', {
+        status: 403,
+        headers: { 'Content-Type': 'text/plain' },
+      });
+    }
+
+    try {
+      const stat = await fs.promises.stat(realPath);
+      if (!stat.isFile()) return new Response('The location is not a file', { status: 400 });
+      await fs.promises.access(realPath, fs.constants.R_OK);
+      return await net.fetch(pathToFileURL(realPath).href, { method: request.method, headers: request.headers });
+    } catch (err) {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') {
+        return new Response('File not found on your computer', { status: 404 });
+      }
+      console.error('[mfr-local] File permission error for path:', realPath, err);
       return new Response('File read permission denied', {
         status: 403,
         headers: { 'Content-Type': 'text/plain' },

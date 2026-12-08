@@ -6,7 +6,6 @@ const invokeChannels = new Set([
   'get-version',
   'get-window-state',
   'api-request',
-  'open-local-file-dialog',
   'open-local-file',
   'open-local-files',
   'open-local-folder',

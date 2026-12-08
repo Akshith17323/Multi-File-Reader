@@ -1,8 +1,12 @@
 require('dotenv').config();
 const jwt = require('jsonwebtoken')
 const bcrypt = require('bcryptjs')
-const SECRET_KEY = process.env.JWT_SECRET || 'Rover';
+const SECRET_KEY = process.env.JWT_SECRET;
+if (!SECRET_KEY || SECRET_KEY === 'Rover') {
+  throw new Error("JWT_SECRET environment variable is missing or set to insecure default ('Rover')");
+}
 const prisma = require("../prisma");
+const { isEmail, isText } = require("../utils/validation");
 const { OAuth2Client } = require('google-auth-library');
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -53,11 +57,11 @@ async function login(req, res) {
 async function signup(req, res) {
   try {
     const { name, email, password } = req.body;
-    if (typeof name !== "string" || !name.trim()) {
+    if (!isText(name, 255)) {
       return res.status(400).json({ message: "Name required" });
     }
-    if (typeof email !== "string" || !email.trim()) {
-      return res.status(400).json({ message: "Email required" });
+    if (!isEmail(email)) {
+      return res.status(400).json({ message: "Enter a valid email address" });
     }
     if (typeof password !== "string" || !password) {
       return res.status(400).json({ message: "Password required" });
@@ -65,7 +69,6 @@ async function signup(req, res) {
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = name.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return res.status(400).json({ message: "Enter a valid email address" });
     if (password.length < 6 || Buffer.byteLength(password, "utf8") > 72) return res.status(400).json({ message: "Password must be at least 6 characters and at most 72 bytes" });
 
     let existingemail = await prisma.user.findUnique({ where: { email: cleanEmail } });

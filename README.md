@@ -84,9 +84,23 @@ Each format requires a different application to read, manage, or edit, which inc
 
 ---
 
+## Memory Benchmark (macOS arm64)
+
+Measured with the same PDF, EPUB, and TXT files open simultaneously (`top -l 1 -stats pid,mem,command`, December 1, 2026):
+
+| Setup | Total Memory | Notes |
+| --- | --- | --- |
+| **MultiReader (Packaged Electron + Next.js)** | **~418 MB** | 5 processes (Main 69 MB, Renderer 162 MB, GPU 136 MB, Web Server 43 MB, Network 8.2 MB) |
+| **Native macOS Apps (Books + Preview + TextEdit)** | **585 MB** | Books 374 MB (+10 MB thumbnailer), Preview 161 MB, TextEdit 40 MB |
+| **Google Chrome (3 Separate Tabs)** | **~707 MB** | 3 tab renderer processes only (549 MB + 143 MB + 15 MB, excluding main/GPU) |
+
+> **Note:** On macOS, consolidating all 3 formats into MultiReader used ~29% less RAM than opening the same files across Apple Books, Preview, and TextEdit, and ~41% less than 3 separate Chrome tabs. Results are specific to this macOS test; lightweight Windows native viewers (such as Notepad or SumatraPDF) have lower baseline footprints than Chromium/Electron.
+
+---
+
 ## Planned features
 
-**Google Drive import — coming soon.** The UI shows a disabled preview of this feature; it does not authorize or read Drive files yet. The branch workflow and step-by-step local-first/Google Drive refactor plan are kept locally in `DEVELOPMENT_PLAN.md`, which is excluded from Git.
+**Google Drive import — coming soon.** The UI shows a disabled preview of this feature; it does not authorize or read Drive files yet. The branch workflow and step-by-step local-first/Google Drive refactor plan are kept locally in `docs/DEVELOPMENT_PLAN.md`, which is excluded from Git.
 
 The following are deferred beyond the first refactor release:
 - **Web local-file reading:** Open selected files in the browser without uploading them to a server.

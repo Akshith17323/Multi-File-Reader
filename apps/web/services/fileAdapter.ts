@@ -1,5 +1,4 @@
 import { isElectron } from "@/hooks/useEnvironment";
-import { handleApiFailure } from "./apiClient";
 import { saveLocalFileToLibrary } from "@/utils/localLibrary";
 
 interface SelectedLocalFile {
@@ -22,16 +21,5 @@ export class FileAdapter {
       await saveLocalFileToLibrary({ name: file.fileName, url: file.url, size: file.fileSize, contentType: file.fileType }, false);
     }
     return { files, skipped: result.skipped || 0 };
-  }
-
-  static async addLocalBook(token: string) {
-    if (!isElectron()) throw new Error("Local books are only supported in the desktop app.");
-    const result = await window.electronAPI!.invoke('open-local-file-dialog', token);
-    if (result.ok) {
-      if (!result.data?.file?.fileUrl) throw new Error("The selected file has no readable location.");
-      return { url: result.data.file.fileUrl, fileName: result.data.file.fileName };
-    }
-    if (result.error === "Canceled") return null;
-    handleApiFailure(result.status || 0, result.error || "Failed to add local book", token);
   }
 }

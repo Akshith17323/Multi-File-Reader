@@ -140,7 +140,9 @@ function registerIpcHandlers() {
   };
 
   registerApiProxy(trustedIpc, BACKEND_URL);
-  registerFileHandlers(trustedIpc, protocol, dialog, BACKEND_URL);
+  registerFileHandlers(trustedIpc, protocol, dialog, BACKEND_URL, undefined, {
+    storePath: path.join(app.getPath('userData'), 'allowed-local-files.json'),
+  });
 }
 
 function registerWindowEvents(mainWindow) {
