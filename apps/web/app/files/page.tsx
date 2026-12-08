@@ -241,7 +241,7 @@ export default function FilesPage() {
                 aria-label="Filter by file format"
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="mfr-input pr-8 font-semibold cursor-pointer appearance-none min-w-28"
+                className="mfr-input pr-8 font-medium cursor-pointer appearance-none min-w-28"
               >
                 <option value="">All Formats</option>
                 <option value="pdf">PDF</option>
@@ -255,7 +255,7 @@ export default function FilesPage() {
               <select
                 aria-label="Sort files"
                 onChange={handleSortChange}
-                className="mfr-input pr-8 font-semibold cursor-pointer appearance-none min-w-32"
+                className="mfr-input pr-8 font-medium cursor-pointer appearance-none min-w-32"
               >
                 <option value="newest">Newest First</option>
                 <option value="oldest">Oldest First</option>
@@ -289,7 +289,7 @@ export default function FilesPage() {
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-xl font-semibold text-foreground tracking-tight">
+              <h3 className="text-xl font-medium text-foreground tracking-tight">
                 {search || typeFilter ? "No matching files" : "Not even a pamphlet yet"}
               </h3>
               <p className="text-foreground-muted text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
@@ -352,7 +352,7 @@ export default function FilesPage() {
                       </span>
                       {/* Format Badge */}
                       <div className="absolute top-2 left-2 z-10">
-                        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${badge.bg} ${badge.color}`}>
+                        <span className={`text-xs font-mono font-medium px-1.5 py-0.5 rounded border ${badge.bg} ${badge.color}`}>
                           {badge.label}
                         </span>
                       </div>
@@ -501,7 +501,7 @@ export default function FilesPage() {
               <Trash2 size={20} />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-foreground mb-1">Delete Document</h3>
+              <h3 className="text-base font-medium text-foreground mb-1">Delete document</h3>
               <p className="text-foreground-muted text-xs leading-relaxed">
                 Are you sure you want to delete{" "}
                 <span className="font-medium text-foreground">&quot;{fileToDelete.name}&quot;</span>? This action cannot be undone.

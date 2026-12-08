@@ -53,7 +53,7 @@ export default function AddFiles() {
         <div className="mfr-panel rounded-xl p-5 sm:p-7">
           {isDesktop ? <div className="space-y-4 py-2 text-center">
             <Monitor size={36} className="mx-auto text-foreground-muted" aria-hidden="true" />
-            <h2 className="text-lg font-semibold text-foreground">Read from your computer</h2>
+            <h2 className="text-lg font-medium text-foreground">Read from your computer</h2>
             <p className="text-xs text-foreground-muted">Your files stay on your computer. No upload or sign-in needed.</p>
             <div className="flex flex-col gap-2.5 sm:flex-row">
               <button disabled={openingLocal} onClick={() => openLocal()} className="mfr-button-primary flex-1"><FileText size={16} />Open local files</button>
@@ -65,7 +65,7 @@ export default function AddFiles() {
           </div> : (
             <div className="space-y-4 py-2 text-center">
               <Monitor size={36} className="mx-auto text-foreground-muted" aria-hidden="true" />
-              <h2 className="text-lg font-semibold text-foreground">Yes, the whole folder</h2>
+              <h2 className="text-lg font-medium text-foreground">Yes, the whole folder</h2>
               <p className="text-xs leading-relaxed text-foreground-muted">Open local files or an entire folder in the desktop app. Your documents stay on your computer, with no upload or sign-in needed.</p>
               <DesktopAppLink className="mfr-button-primary" />
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -73,7 +73,7 @@ export default function AddFiles() {
                 <FormatCard icon={<BookOpen size={16} />} label="EPUB" detail="Books" color="text-foreground" />
                 <FormatCard icon={<FileText size={16} />} label="TXT" detail="Plain text" color="text-foreground" />
               </div>
-              <p className="text-xs leading-relaxed text-foreground-muted">Already have the desktop app? Open it and choose <strong className="font-semibold text-foreground">Open local files</strong> or <strong className="font-semibold text-foreground">Open folder</strong>.</p>
+              <p className="text-xs leading-relaxed text-foreground-muted">Already have the desktop app? Open it and choose <strong className="font-medium text-foreground">Open local files</strong> or <strong className="font-medium text-foreground">Open folder</strong>.</p>
             </div>
           )}
           <div className="mt-5 border-t border-border-subtle pt-4 text-center">

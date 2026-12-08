@@ -160,7 +160,7 @@ function Loginpage() {
       <form onSubmit={handleLogin} className="space-y-4">
         {/* Email Field */}
         <div>
-          <label htmlFor="email" className="block text-xs font-semibold text-foreground mb-1">
+          <label htmlFor="email" className="block text-xs font-medium text-foreground mb-1">
             Email
           </label>
           <input
@@ -177,7 +177,7 @@ function Loginpage() {
 
         {/* Password Field */}
         <div>
-          <label htmlFor="password" className="block text-xs font-semibold text-foreground mb-1">
+          <label htmlFor="password" className="block text-xs font-medium text-foreground mb-1">
             Password
           </label>
           <div className="relative">
@@ -198,7 +198,7 @@ function Loginpage() {
               disabled={isLoading}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
             >
-              {showPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
+              {showPassword ? <EyeClosed size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
             </button>
           </div>
         </div>

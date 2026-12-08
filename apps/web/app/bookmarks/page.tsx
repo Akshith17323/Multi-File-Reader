@@ -49,7 +49,7 @@ export default function BookmarksPage() {
                 return;
             }
             const err = error as Error;
-            console.error("❌ Error fetching bookmarks:", err);
+            console.error("Error fetching bookmarks:", err);
             setError(err.message || "Failed to load bookmarks");
         } finally {
             setLoading(false);
@@ -79,7 +79,7 @@ export default function BookmarksPage() {
 
         } catch (error: unknown) {
             const err = error as Error;
-            console.error("❌ Error deleting bookmark:", err);
+            console.error("Error deleting bookmark:", err);
             setNotice({ tone: "error", message: err.message || "Failed to delete bookmark" });
         }
     };
@@ -130,7 +130,7 @@ export default function BookmarksPage() {
                     title="My"
                     accent="Bookmarks"
                     description="Was it page 42 or 142? The saved spot settles it."
-                    action={bookmarks.length > 0 ? <div className="mfr-panel flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-foreground-muted"><BookmarkCheck size={16} className="text-primary" /><span className="font-bold text-foreground">{bookmarks.length}</span>{bookmarks.length === 1 ? "bookmark saved" : "bookmarks saved"}</div> : undefined}
+                    action={bookmarks.length > 0 ? <div className="mfr-panel flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-foreground-muted"><BookmarkCheck size={16} strokeWidth={1.5} className="text-primary" /><span className="font-medium tabular-nums text-foreground">{bookmarks.length}</span>{bookmarks.length === 1 ? "bookmark saved" : "bookmarks saved"}</div> : undefined}
                 />
 
                 {notice && <InlineNotice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.message}</InlineNotice>}
@@ -151,7 +151,7 @@ export default function BookmarksPage() {
                         <div className="w-12 h-12 rounded-lg bg-surface-hover border border-border-subtle flex items-center justify-center mx-auto mb-2 text-foreground-muted">
                             <BookOpen size={24} />
                         </div>
-                        <h3 className="text-xl font-semibold text-foreground mb-1">
+                        <h3 className="text-xl font-medium text-foreground mb-1">
                             The bookmarks are off duty
                         </h3>
                         <p className="text-foreground-muted text-xs sm:text-sm mb-4 max-w-md mx-auto leading-relaxed">
@@ -162,15 +162,15 @@ export default function BookmarksPage() {
                         <div className="grid grid-cols-3 gap-2 max-w-sm mx-auto mb-4">
                             <div className="p-2 rounded-lg bg-surface-hover/50 border border-border-subtle text-center">
                                 <span className="text-xs font-medium text-foreground">PDF</span>
-                                <p className="text-[10px] text-foreground-muted">Saved page</p>
+                                <p className="text-xs text-foreground-muted">Saved page</p>
                             </div>
                             <div className="p-2 rounded-lg bg-surface-hover/50 border border-border-subtle text-center">
                                 <span className="text-xs font-medium text-foreground">EPUB</span>
-                                <p className="text-[10px] text-foreground-muted">Reading position</p>
+                                <p className="text-xs text-foreground-muted">Reading position</p>
                             </div>
                             <div className="p-2 rounded-lg bg-surface-hover/50 border border-border-subtle text-center">
                                 <span className="text-xs font-medium text-foreground">TXT</span>
-                                <p className="text-[10px] text-foreground-muted">Saved progress</p>
+                                <p className="text-xs text-foreground-muted">Saved progress</p>
                             </div>
                         </div>
 
@@ -194,12 +194,12 @@ export default function BookmarksPage() {
                                     <div>
                                         <div className="flex items-start justify-between gap-2 mb-2.5">
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border ${badge.badgeClass}`}>
+                                                <span className={`inline-flex items-center gap-1 text-xs font-mono font-medium px-1.5 py-0.5 rounded border ${badge.badgeClass}`}>
                                                     {badge.icon}
                                                     {badge.label}
                                                 </span>
-                                                <span className="text-[11px] text-foreground-muted flex items-center gap-1 font-mono">
-                                                    <Clock size={11} />
+                                                <span className="text-xs text-foreground-muted flex items-center gap-1 font-mono">
+                                                    <Clock size={12} strokeWidth={1.5} />
                                                     {new Date(bookmark.lastRead).toLocaleDateString()}
                                                 </span>
                                             </div>
@@ -263,7 +263,7 @@ export default function BookmarksPage() {
                             <Trash2 size={20} />
                         </div>
                         <div>
-                            <h3 className="text-base font-semibold text-foreground mb-1">Clear Bookmark</h3>
+                            <h3 className="text-base font-medium text-foreground mb-1">Clear bookmark</h3>
                             <p className="text-foreground-muted text-xs leading-relaxed">
                                 Are you sure you want to clear saved progress for <span className="font-medium text-foreground">&quot;{bookmarkToDelete.fileName}&quot;</span>?
                             </p>

@@ -11,9 +11,9 @@ import { openBrowserFiles } from "@/services/browserFiles";
 import { createReaderUrl } from "@/utils/readerSession";
 
 const FEATURES = [
-  { icon: Layers, title: "A tab each. One window total.", detail: "PDFs, EPUBs, and text files each get a tab in the same window." },
-  { icon: BookOpen, title: "Was it page 42 or 142?", detail: "MultiReader saves the page, chapter, or scroll position and restores it on return." },
-  { icon: Lock, title: "The files stay put", detail: "Files opened in the browser stay on this device. They’re not uploaded." },
+  { icon: Layers, title: "One window, one tab per file", detail: "Open PDFs, EPUBs, and text files as tabs in the same window" },
+  { icon: BookOpen, title: "Saved reading position", detail: "MultiReader restores your page, chapter, or scroll position on return" },
+  { icon: Lock, title: "Files stay on your device", detail: "Documents opened in the browser are never uploaded" },
 ];
 
 export default function Home() {
@@ -43,10 +43,10 @@ export default function Home() {
     <AppShell className="flex flex-col justify-center" contentClassName="space-y-16">
       <div className="flex flex-col items-center justify-between gap-10 lg:flex-row lg:gap-16">
         <div className="w-full max-w-xl flex-1 space-y-5">
-          <p className="font-mono text-xs uppercase tracking-wider text-foreground-subtle">MultiReader</p>
+          <p className="font-mono text-xs text-foreground-subtle">MultiReader</p>
 
           <h1 className="text-3xl font-medium leading-[1.08] tracking-[-0.02em] text-foreground sm:text-4xl lg:text-5xl">
-            The PDF was just here.
+            The PDF was just here
           </h1>
 
           <p className="max-w-md text-base leading-relaxed text-foreground-muted">
@@ -94,7 +94,7 @@ export default function Home() {
                 <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-foreground">{title}</p>
+                <p className="text-sm font-medium text-foreground">{title}</p>
                 <p className="mt-0.5 text-xs leading-relaxed text-foreground-muted">{detail}</p>
               </div>
             </li>
@@ -115,16 +115,16 @@ export default function Home() {
               <Monitor size={16} aria-hidden="true" />
               Download for macOS
             </a>
-            <span className="text-xs text-foreground-muted">Windows and Linux builds are coming later.</span>
+            <span className="text-xs text-foreground-muted">Windows and Linux builds are coming later</span>
           </div>
         </div>
       </section>
 
       <section aria-label="Formats" className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-foreground-subtle">
-        <span className="inline-flex items-center gap-1.5"><FileText size={13} aria-hidden="true" />PDF</span>
-        <span className="inline-flex items-center gap-1.5"><BookOpen size={13} aria-hidden="true" />EPUB</span>
-        <span className="inline-flex items-center gap-1.5"><Layers size={13} aria-hidden="true" />TXT and Markdown</span>
-        <span className="ml-auto inline-flex items-center gap-1.5"><Lock size={13} aria-hidden="true" />Files never leave your device</span>
+        <span className="inline-flex items-center gap-1.5"><FileText size={16} strokeWidth={1.5} aria-hidden="true" />PDF</span>
+        <span className="inline-flex items-center gap-1.5"><BookOpen size={16} strokeWidth={1.5} aria-hidden="true" />EPUB</span>
+        <span className="inline-flex items-center gap-1.5"><Layers size={16} strokeWidth={1.5} aria-hidden="true" />TXT and Markdown</span>
+        <span className="ml-auto inline-flex items-center gap-1.5"><Lock size={16} strokeWidth={1.5} aria-hidden="true" />Files never leave your device</span>
       </section>
     </AppShell>
   );

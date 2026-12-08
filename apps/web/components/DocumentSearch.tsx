@@ -90,11 +90,11 @@ export function DocumentSearch({ file, onClose, onGoToPage, onGoToCfi, onGoToLin
     <section aria-label="Search document" className="shrink-0 border-b border-border-subtle bg-surface p-3">
       <div className="flex items-center gap-2">
         <Search size={16} className="text-primary" />
-        <input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} aria-label="Search in this document" placeholder="Search this document..." className="mfr-input" disabled={!supported} />
-        <button type="button" onClick={onClose} aria-label="Close document search" className="mfr-icon-button h-9 w-9"><X size={16} /></button>
+        <input ref={inputRef} value={query} onChange={event => setQuery(event.target.value)} aria-label="Search in this document" placeholder="Search" className="mfr-input" disabled={!supported} />
+        <button type="button" onClick={onClose} aria-label="Close document search" className="mfr-icon-button h-9 w-9"><X size={16} strokeWidth={1.5} /></button>
       </div>
       <div role="status" className="mt-2 max-h-40 overflow-y-auto text-xs text-foreground-muted">
-        {!supported ? "Search is unavailable for this format." : loading ? <span className="inline-flex items-center gap-2"><Loader2 size={12} className="animate-spin" />Searching...</span> : error || (query.trim() && !results.length ? "No matches found." : "")}
+        {!supported ? "Search is unavailable for this format." : loading ? <span className="inline-flex items-center gap-2"><Loader2 size={14} strokeWidth={1.5} className="animate-spin" />Searching...</span> : error || (query.trim() && !results.length ? "No matches found." : "")}
         {results.map((result, index) => result.page || result.cfi || result.line ? (
           <button key={index} type="button" className="block w-full rounded-lg p-2 text-left hover:bg-surface-hover" onClick={() => result.page ? onGoToPage(result.page) : result.cfi ? onGoToCfi?.(result.cfi) : onGoToLine?.(result.line!)}>
             {result.page && <strong className="mr-2 text-primary">Page {result.page}</strong>}{result.text}

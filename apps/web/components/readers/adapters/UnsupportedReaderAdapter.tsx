@@ -23,7 +23,7 @@ const UnsupportedReaderAdapter = forwardRef<ReaderHandle, BaseReaderProps>(funct
             <div className="w-16 h-16 rounded-2xl bg-foreground/10 border border-foreground/20 flex items-center justify-center mb-4">
                 <FileQuestion className="w-8 h-8 text-foreground" />
             </div>
-            <h3 className="text-lg font-semibold mb-1">No Dedicated Viewer</h3>
+            <h3 className="text-lg font-medium mb-1">No dedicated viewer</h3>
             <p className="text-sm text-foreground-muted max-w-md text-center mb-6">
                 The file <span className="text-foreground font-medium">&quot;{file.name}&quot;</span> ({ext}) does not have an integrated viewer.
             </p>

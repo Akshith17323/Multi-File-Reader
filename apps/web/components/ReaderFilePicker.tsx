@@ -53,13 +53,13 @@ export default function ReaderFilePicker({ onClose, onOpen, onOpenLocal, openUrl
     const bounds = event.currentTarget.getBoundingClientRect();
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose();
   }}
-    className="fixed inset-0 m-auto max-h-[85svh] w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl border border-border-subtle bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+    className="fixed inset-0 m-auto max-h-[85svh] w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl border border-border-subtle bg-background p-0 text-foreground shadow-[0_8px_24px_rgba(0,0,0,0.06)] dark:shadow-none backdrop:bg-black/50 backdrop:backdrop-blur-sm">
     <div className="flex max-h-[calc(85svh-2px)] flex-col">
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle p-4"><div><h2 id="reader-picker-title" className="font-semibold">Open a document</h2><p className="mt-1 text-xs text-foreground-muted">Pick a file from the library. No extra window required.</p></div><button type="button" onClick={onClose} aria-label="Close document picker" className="mfr-icon-button h-10 w-10"><X size={18}/></button></header>
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle p-4"><div><h2 id="reader-picker-title" className="font-medium">Open a document</h2><p className="mt-1 text-xs text-foreground-muted">Pick a file from the library. No extra window required.</p></div><button type="button" onClick={onClose} aria-label="Close document picker" className="mfr-icon-button h-10 w-10"><X size={18}/></button></header>
       <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="space-y-3 p-4">
         <DriveImportNotice showAction={!onOpenLocal} />
-        <input autoFocus type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder="Search your library…" aria-label="Search library" className="mfr-input" />
+        <input autoFocus type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder="Search" aria-label="Search library" className="mfr-input" />
         {onOpenLocal && <button type="button" className="mfr-button-secondary w-full" onClick={onOpenLocal}><FolderOpen size={16}/>Open local file</button>}
         {feedback}
         {error && <div role="alert" className="text-xs text-foreground">{error} <button type="button" onClick={() => setRetry(value=>value+1)} className="underline">Try again</button></div>}
