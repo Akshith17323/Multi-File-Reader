@@ -32,32 +32,32 @@ export default function FormatShowcase({ className = "" }: { className?: string 
       <div className="flex items-center gap-1 border-b border-border-subtle bg-surface-hover px-3 pt-2.5">
         <div className="relative flex items-center gap-2 rounded-t-lg border border-b-0 border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-foreground">
           <FileText size={14} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
-          <span className="truncate">Field Notes.pdf</span>
+          <span className="truncate">Page 42.pdf</span>
           <span className="absolute inset-x-0 top-0 h-[2px] rounded-t bg-primary" />
         </div>
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-foreground-muted">
           <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" />
-          <span className="truncate">Meditations.epub</span>
+          <span className="truncate">Plot Twist.epub</span>
         </div>
         <div className="hidden items-center gap-2 px-3 py-2 text-xs text-foreground-muted sm:flex">
           <Layers size={14} strokeWidth={1.5} aria-hidden="true" />
-          <span className="truncate">reading-list.txt</span>
+          <span className="truncate">see-page-42.txt</span>
         </div>
       </div>
 
       {/* Document body */}
       <div className="space-y-4 p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3 text-xs text-foreground-muted">
-          <span className="font-medium text-foreground">Chapter 4 · Margin &amp; Memory</span>
+          <span className="font-medium text-foreground">Chapter 4 · There It Is</span>
           <span className="font-mono tabular-nums text-foreground-subtle">p. 42 / 128</span>
         </div>
 
         <div className="space-y-2 border-l-2 border-primary/40 pl-3.5 text-sm leading-relaxed text-foreground-muted">
           <p className="text-foreground">
-            Keep reference manuals, long-form books, and plain-text notes open in one workspace without losing your place.
+            Found it. The PDF is right here, the EPUB is in the next tab, and the notes don’t need a window of their own.
           </p>
           <p className="text-xs text-foreground-subtle">
-            Bookmarks and tab layout restore automatically when you return.
+            Reading positions and open tabs are restored when the reader reopens.
           </p>
         </div>
 

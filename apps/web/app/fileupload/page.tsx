@@ -41,10 +41,10 @@ export default function AddFiles() {
         </button>
 
         <PageHeader
-          eyebrow="Your digital library"
+          eyebrow="Room for the whole stack"
           title="Add"
           accent="files"
-          description={isDesktop ? "Open books and documents stored on your computer." : "Read local files on desktop today. Google Drive import is coming soon."}
+          description={isDesktop ? "A PDF, a book, a folder full of plot twists. Open them right from this computer." : "A whole folder of PDFs, books, and notes? The desktop app can open it in one go."}
           className="mb-6"
         />
 
@@ -65,7 +65,7 @@ export default function AddFiles() {
           </div> : (
             <div className="space-y-4 py-2 text-center">
               <Monitor size={36} className="mx-auto text-foreground-muted" aria-hidden="true" />
-              <h2 className="text-lg font-semibold text-foreground">Keep reading on desktop</h2>
+              <h2 className="text-lg font-semibold text-foreground">Yes, the whole folder</h2>
               <p className="text-xs leading-relaxed text-foreground-muted">Open local files or an entire folder in the desktop app. Your documents stay on your computer, with no upload or sign-in needed.</p>
               <DesktopAppLink className="mfr-button-primary" />
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">

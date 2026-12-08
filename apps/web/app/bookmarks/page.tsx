@@ -127,10 +127,10 @@ export default function BookmarksPage() {
     return (
         <AppShell contentClassName="space-y-7">
                 <PageHeader
-                    eyebrow="Reading history"
+                    eyebrow="Previously, in the reader…"
                     title="My"
                     accent="Bookmarks"
-                    description="Pick up right where you left off across any document."
+                    description="Was it page 42 or 142? The saved spot settles it."
                     action={bookmarks.length > 0 ? <div className="mfr-panel flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-foreground-muted"><BookmarkCheck size={16} className="text-primary" /><span className="font-bold text-foreground">{bookmarks.length}</span>{bookmarks.length === 1 ? "bookmark saved" : "bookmarks saved"}</div> : undefined}
                 />
 
@@ -153,10 +153,10 @@ export default function BookmarksPage() {
                             <BookOpen size={24} />
                         </div>
                         <h3 className="text-xl font-semibold text-foreground mb-1">
-                            No Bookmarks Yet
+                            The bookmarks are off duty
                         </h3>
                         <p className="text-foreground-muted text-xs sm:text-sm mb-4 max-w-md mx-auto leading-relaxed">
-                            Start reading any document in your library and your latest page and progress will be saved here automatically.
+                            Start reading a document and MultiReader will save the spot here automatically. No scraps of paper required.
                         </p>
 
                         {/* Supported Formats preview */}

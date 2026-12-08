@@ -151,7 +151,7 @@ function Loginpage() {
   };
 
   return (
-    <AuthLayout title="Sign in" description="Continue to your library and saved bookmarks">
+    <AuthLayout title="Sign in" description="The bookmarks can come along. Sign in to sync them across devices.">
       {/* Error Alert */}
       {error && (
         <InlineNotice tone="error" className="mb-4" onDismiss={() => setError("")}>{error}</InlineNotice>

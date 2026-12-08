@@ -209,7 +209,7 @@ export default function FilesPage() {
     <AppShell contentClassName="space-y-7">
         <PageHeader
           title="Library"
-          description="Browse, search, and continue reading your documents"
+          description="The PDF, the EPUB, and that one notes file finally have the same address. Find them all here."
           action={<div className="flex flex-wrap gap-2">
             <button disabled={openingLocal} onClick={() => openLocal()} className="mfr-button-primary"><Monitor size={16} />{openingLocal ? 'Opening…' : isDesktop ? 'Open local files' : 'Open files'}</button>
             {isDesktop && <>
@@ -290,12 +290,12 @@ export default function FilesPage() {
 
             <div className="space-y-1.5">
               <h3 className="text-xl font-semibold text-foreground tracking-tight">
-                {search || typeFilter ? "No matching files" : "Your library is ready"}
+                {search || typeFilter ? "No matching files" : "Not even a pamphlet yet"}
               </h3>
               <p className="text-foreground-muted text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
                 {search || typeFilter
-                  ? "Try clearing your search query or format filter to discover your documents."
-                  : isDesktop ? "Open local files or a folder to start your library." : "Open a PDF, EPUB, TXT, or Markdown file from this computer. It stays in your browser and never gets uploaded."}
+                  ? "Nothing turned up on this part of the shelf. Try clearing the search or format filter."
+                  : isDesktop ? "Open local files or a folder to give the shelf something to do." : "Open a PDF, EPUB, TXT, or Markdown file from this computer. It stays in the browser and never gets uploaded."}
               </p>
             </div>
 
