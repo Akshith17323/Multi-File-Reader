@@ -18,7 +18,7 @@ export function FormatCard({
         {icon}
       </div>
       <div className="min-w-0">
-        <p className="text-sm font-semibold text-foreground">{label}</p>
+        <p className="text-sm font-medium text-foreground">{label}</p>
         <p className="truncate text-xs text-foreground-muted">{detail}</p>
       </div>
     </div>
@@ -31,16 +31,16 @@ export default function FormatShowcase({ className = "" }: { className?: string 
       {/* Multi-tab strip */}
       <div className="flex items-center gap-1 border-b border-border-subtle bg-surface-hover px-3 pt-2.5">
         <div className="relative flex items-center gap-2 rounded-t-lg border border-b-0 border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-foreground">
-          <FileText size={14} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
+          <FileText size={16} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
           <span className="truncate">Page 42.pdf</span>
-          <span className="absolute inset-x-0 top-0 h-[2px] rounded-t bg-primary" />
+          <span className="absolute inset-x-0 top-0 h-0.5 rounded-t bg-primary" />
         </div>
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-foreground-muted">
-          <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" />
+          <BookOpen size={16} strokeWidth={1.5} aria-hidden="true" />
           <span className="truncate">Plot Twist.epub</span>
         </div>
         <div className="hidden items-center gap-2 px-3 py-2 text-xs text-foreground-muted sm:flex">
-          <Layers size={14} strokeWidth={1.5} aria-hidden="true" />
+          <Layers size={16} strokeWidth={1.5} aria-hidden="true" />
           <span className="truncate">see-page-42.txt</span>
         </div>
       </div>
@@ -65,7 +65,7 @@ export default function FormatShowcase({ className = "" }: { className?: string 
         <div className="space-y-1.5 pt-1">
           <div className="flex items-center justify-between text-xs">
             <span className="inline-flex items-center gap-1.5 text-foreground-muted">
-              <BookmarkCheck size={14} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
+              <BookmarkCheck size={16} strokeWidth={1.5} className="text-primary" aria-hidden="true" />
               Saved at 33%
             </span>
             <span className="font-mono text-foreground-subtle">PDF · EPUB · TXT</span>

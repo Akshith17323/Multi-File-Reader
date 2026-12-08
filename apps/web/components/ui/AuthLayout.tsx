@@ -24,7 +24,7 @@ export default function AuthLayout({
       <div className="grid flex-1 items-center gap-10 py-10 lg:grid-cols-2 lg:gap-20 lg:py-12">
         <div className="hidden max-w-xl space-y-5 lg:block">
           <h2 className="text-3xl font-medium leading-[1.12] tracking-[-0.02em] text-foreground xl:text-4xl">
-            The PDF and the EPUB can sit together.
+            The PDF and the EPUB can sit together
           </h2>
           <p className="max-w-md text-sm leading-relaxed text-foreground-muted">
             The notes can come too. Each file gets a tab, and the reader saves the spot when it’s time to go.

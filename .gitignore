@@ -87,6 +87,13 @@ Thumbs.db
 # Local issue tracker
 /BUGS.md
 
+# Local agent agreement and project notes
+/AGENTS.md
+/CLAUDE.md
+/docs/issues.md
+/docs/issues-archive.md
+/docs/upcoming-features.md
+
 # Next.js generates local agent instructions during development.
 /apps/web/AGENTS.md
 Multi_File_Reader_Prompt_History.docx
