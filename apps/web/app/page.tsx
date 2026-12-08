@@ -11,9 +11,9 @@ import { openBrowserFiles } from "@/services/browserFiles";
 import { createReaderUrl } from "@/utils/readerSession";
 
 const FEATURES = [
-  { icon: Layers, title: "Every document in one window", detail: "PDF, EPUB, and plain text open in tabs, side by side." },
-  { icon: BookOpen, title: "Picks up where you stopped", detail: "Page, chapter, and scroll position are restored on return." },
-  { icon: Lock, title: "Your files stay yours", detail: "Nothing is uploaded. Browser files stay on this device." },
+  { icon: Layers, title: "A tab each. One window total.", detail: "PDFs, EPUBs, and text files each get a tab in the same window." },
+  { icon: BookOpen, title: "Was it page 42 or 142?", detail: "MultiReader saves the page, chapter, or scroll position and restores it on return." },
+  { icon: Lock, title: "The files stay put", detail: "Files opened in the browser stay on this device. They’re not uploaded." },
 ];
 
 export default function Home() {
@@ -46,11 +46,12 @@ export default function Home() {
           <p className="font-mono text-xs uppercase tracking-wider text-foreground-subtle">MultiReader</p>
 
           <h1 className="text-3xl font-medium leading-[1.08] tracking-[-0.02em] text-foreground sm:text-4xl lg:text-5xl">
-            Read PDFs, EPUBs, and plain text side by side
+            The PDF was just here.
           </h1>
 
           <p className="max-w-md text-base leading-relaxed text-foreground-muted">
-            One quiet library for books, papers, and notes. Open several documents in tabs and pick up on the exact page you left.
+            The PDF is in one app and the EPUB is in another and the notes are in a third and the notes say “see page 42” so back to the PDF except nope, that’s the EPUB again and why is the Tab key warm—
+            <strong className="mt-2 block font-medium text-foreground">MultiReader. All three in one window.</strong>
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -76,7 +77,7 @@ export default function Home() {
           {error && <p role="alert" className="text-sm text-foreground-muted">{error}</p>}
 
           <p className="text-xs text-foreground-muted">
-            No account needed to read. Sign in only if you want your bookmarks on another device.
+            No account needed to read. Sign in to sync bookmarks across devices.
           </p>
         </div>
 
@@ -104,9 +105,9 @@ export default function Home() {
       <section aria-label="Download" className="mfr-panel rounded-2xl p-6 sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
-            <h2 className="text-xl font-medium tracking-tight text-foreground sm:text-2xl">Take your library offline</h2>
+            <h2 className="text-xl font-medium tracking-tight text-foreground sm:text-2xl">The Wi-Fi can take a day off</h2>
             <p className="max-w-md text-sm leading-relaxed text-foreground-muted">
-              The desktop app opens files straight from your computer, works without a connection, and keeps your place between launches.
+              The desktop app opens files straight from the computer and remembers the reading spot between launches, even offline.
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-start gap-1.5">

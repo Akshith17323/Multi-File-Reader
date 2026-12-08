@@ -1,6 +1,6 @@
 # Comprehensive Codebase Issues & Refactoring Backlog
 
-Last reviewed: 2026-12-07
+Last reviewed: 2026-12-08
 
 This document provides an exhaustive inventory of all existing issues, architectural discrepancies, legacy cloud upload dead code, security vulnerabilities, and refactoring tasks to transition **Multi-File-Reader** to the new **Local-First Desktop Reader + Google Drive Companion** architecture. Resolved issues are archived in `docs/issues-archive.md`.
 
@@ -12,56 +12,27 @@ This document provides an exhaustive inventory of all existing issues, architect
 - **Severity:** Low
 - **Affected Components:**
   - `apps/electron/adapters/FileHandlerAdapter.js` (`check-local-files-status`, `check-file-permission`, `mfr-local` handler)
-- **Description:** `check-local-files-status` and `check-file-permission` still run `stat`/`access` on any absolute path the renderer names, and the `mfr-local` handler answers `404` for a missing file before it checks the allowlist. Script running in the renderer can therefore learn whether arbitrary paths exist and are readable, though not their contents. This matters mainly for fingerprinting and for probing before a targeted attack.
-- **Remediation:** Answer `403` uniformly for paths outside the allowlist, and have the check handlers report only granted files they were asked about.
+- **Description (verified in source):** The IPC checks now report only granted files, but the `mfr-local` protocol still distinguishes missing paths from ungranted paths.
+- **Remediation:** Answer `403` uniformly for paths outside the allowlist.
 
 ---
 
-### ISSUE-SEC-03: Document Streaming Proxy & Cloud Uploads Lack Read-Access Controls
-- **Severity:** High
-- **Affected Components:**
-  - `apps/server/src/router/proxy.js` (`GET /proxy`)
-  - `apps/server/src/upload/upload.js` (`uploadToGCS`)
-  - `apps/web/utils/fileUrls.ts` (`getDocumentUrl`)
-- **Description:** Cloud uploads call `makePublic()`, and the `/proxy` endpoint accepts any document URL from the storage bucket and pipes it directly to the response with zero authentication middleware and zero ownership verification (including preview and range requests). Anyone with the URL can fetch the entire file.
-- **Verification (from `BUGS.md`):** An unauthenticated request to the proxy returned a synthetic document from mocked storage.
-- **Impact:** Unauthorized document exfiltration.
-- **Remediation:** Keep cloud objects private and require authentication and ownership authorization on proxy/stream endpoints (including preview and range requests), or decommission `/proxy` completely if cloud bucket hosting is permanently deprecated.
+### ISSUE-SEC-05: Example JWT Secret Passes the Startup Check
+- **Severity:** Medium
+- **Affected Components:** `apps/server/.env.example`, `apps/server/src/auth/auth.js`, `apps/server/src/middleware/authMiddleware.js`
+- **Description (verified in source):** Startup rejects a missing secret and the old default, but accepts the publicly documented sample value if a deployment copies the example unchanged.
 
 ---
 
 ## 2. Legacy Cloud Storage & Uploading Dead Code
 
-### ISSUE-LEG-01: Lingering Cloud Storage SDK & Configuration Files
+### ISSUE-LEG-01: Removed Cloud Storage SDK Still in the Lockfile and Setup Example
 - **Severity:** Medium
 - **Affected Components:**
-  - `apps/server/src/gcs.js`
-  - `apps/server/package.json` (`@google-cloud/storage` dependency)
+  - `package-lock.json`
   - `apps/server/.env.example` (GCP credentials block)
-  - `apps/server/src/multi-file-reader-*.json`
-- **Description:** Cloud uploads were officially removed, but the Google Cloud Storage client initialization module (`gcs.js`), package dependencies, and GCP environment configuration remain active in the codebase.
-- **Remediation:** Remove `@google-cloud/storage` from `apps/server/package.json` if GCS is completely deprecated; delete `apps/server/src/gcs.js` once legacy file migration/cleanup is finalized.
-
----
-
-### ISSUE-LEG-02: Misleading "Upload" Module Names for Metadata Registration
-- **Severity:** Low / Maintenance
-- **Affected Components:**
-  - `apps/server/src/upload/upload.js`
-  - `apps/server/src/router/fileUpload.js`
-- **Description:** The files `apps/server/src/upload/upload.js` and `apps/server/src/router/fileUpload.js` no longer handle actual file uploads. Instead, they only register metadata (`addLocalFile` and `addDriveFile`).
-- **Impact:** Misleading naming causes confusion regarding where file ingestion and metadata registration live.
-- **Remediation:** Rename routes and modules to reflect their actual purpose, such as `apps/server/src/routes/libraryRoutes.js` and `apps/server/src/controllers/documentController.js`.
-
----
-
-### ISSUE-LEG-03: Redundant Duplicate Local File Registration Endpoints
-- **Severity:** Medium
-- **Affected Components:**
-  - `POST /localUpload` in `apps/server/src/router/fileUpload.js` -> `apps/server/src/upload/upload.js::addLocalFile`
-  - `POST /files/local` in `apps/server/src/app.js` -> `apps/server/src/files/registerLocalFile.js::registerLocalFile`
-- **Description:** The backend has two separate, nearly identical endpoints for registering local document metadata into the database. They parse fields slightly differently, use different error responses, and create maintenance divergence.
-- **Remediation:** Consolidate into a single canonical endpoint (e.g., `POST /api/documents/local` or `POST /files/local`) and remove `/localUpload`.
+- **Description (verified in source):** The client module and manifest dependency are gone, but the root lockfile still lists the old dependency and the server setup example still asks for unused GCP settings.
+- **Remediation:** Refresh the root lockfile and remove the unused GCP settings from the setup example.
 
 ---
 
@@ -76,32 +47,6 @@ This document provides an exhaustive inventory of all existing issues, architect
   ```
   The schema still defaults newly created files to `"CLOUD"`, and comments reference legacy cloud storage.
 - **Remediation:** Update the schema default (e.g. `@default("LOCAL")`), clean up obsolete comments, and consider creating a Prisma migration to mark legacy `"CLOUD"` documents as archived or retired.
-
----
-
-### ISSUE-LEG-05: Global `CLOUD_STORAGE_ENABLED` Status Flag Blocks Valid External Sources
-- **Severity:** Medium
-- **Affected Components:**
-  - `apps/web/config/serviceStatus.ts`
-  - `apps/web/app/reader/page.tsx`
-  - `apps/web/app/files/page.tsx`
-  - `apps/web/app/bookmarks/page.tsx`
-  - `apps/web/components/FilePreview.tsx`
-  - `apps/web/components/ReaderFilePicker.tsx`
-- **Description:** `CLOUD_STORAGE_ENABLED` was introduced as a kill-switch when GCS billing/verification was paused. However, UI checks throughout the web application use `!CLOUD_STORAGE_ENABLED && !isLocalFileUrl(...)` to block documents. This indiscriminately blocks future Google Drive files (`drive://...`) and external blob/data URLs as well.
-- **Remediation:** Replace the monolithic cloud storage flag with granular source checks:
-  - `source === 'LOCAL'` -> Ready on desktop, guide to desktop on web.
-  - `source === 'GOOGLE_DRIVE'` -> Check Drive auth and fetch via Drive API.
-  - `source === 'CLOUD'` -> Display legacy archived/read-only notice.
-
----
-
-### ISSUE-LEG-06: GCS Deletion Callbacks in `deleteFile.js`
-- **Severity:** Low
-- **Affected Components:**
-  - `apps/server/src/files/deleteFile.js` (lines 30–35)
-- **Description:** `deleteFile` still imports `bucket` and `bucketName` and calls `bucket.file(objectPath).delete(...)`. If GCP credentials expire or bucket billing is closed, deleting local or legacy files can trigger unhandled storage errors.
-- **Remediation:** Guard storage deletion with explicit feature flags or decouple legacy bucket cleanup from primary database document deletion.
 
 ---
 
@@ -132,22 +77,13 @@ This document provides an exhaustive inventory of all existing issues, architect
 
 ---
 
-### ISSUE-DRV-02: Backend Drive Metadata Registration Lacks Verification
-- **Severity:** Medium
-- **Affected Components:**
-  - `apps/server/src/upload/upload.js` (`addDriveFile`)
-- **Description:** `addDriveFile` accepts arbitrary `driveId` and `driveType` strings from client payloads without validating access tokens against the Google Drive API.
-- **Remediation:** Verify that the incoming Drive ID is accessible to the user using OAuth credentials or handle Drive authorization entirely client-side for privacy and zero server storage overhead.
-
----
-
 ### ISSUE-DRV-03: Reader Rejects `drive://` Scheme URLs
 - **Severity:** High
 - **Affected Components:**
   - `apps/web/utils/readerSession.ts`
   - `apps/web/utils/fileUrls.ts`
   - `apps/web/components/readers/ReaderFactory.tsx`
-- **Description:** When a file with source `GOOGLE_DRIVE` has a URL like `drive://GOOGLE_DRIVE/<fileId>`, reader session validation rejects it as an unsupported or unsafe URL. Furthermore, `getDocumentUrl()` attempts to send it to the legacy GCS `/proxy` endpoint.
+- **Description (verified in source):** Reader session validation still rejects `drive://` URLs, and there is no Drive document resolver. The legacy GCS proxy is gone.
 - **Remediation:** Implement a Drive document resolver in `fileUrls.ts` or a dedicated Drive reader adapter in `ReaderFactory.tsx` that fetches file byte streams using the user's active Drive OAuth token.
 
 ---
@@ -218,5 +154,5 @@ This document provides an exhaustive inventory of all existing issues, architect
 - **Severity:** Medium
 - **Affected Components:**
   - `tests/workflow.test.cjs`
-- **Description:** Existing test suite thoroughly verifies that cloud upload routes are rejected, but contains no unit or integration tests for Google Drive URL parsing, Drive token resolution, or Drive reader session handling.
+- **Description:** Existing tests cover the disabled Drive import UI, but not Drive URL parsing, token resolution, or reader sessions.
 - **Remediation:** Add test suites covering Drive URL formats, Drive stream error handling, and Drive session lifecycles.

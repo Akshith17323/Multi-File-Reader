@@ -21,7 +21,7 @@ export default function DriveImportNotice({ className = "", showAction = true, i
         ? <Link href="/fileupload" className="mfr-button-secondary"><FolderOpen size={16} aria-hidden="true" />Open local files</Link>
         : <DesktopAppLink />) : undefined}
     >
-      <p>Hosted cloud uploads have been retired to remove the extra upload step and avoid duplicate copies. Google Drive import is planned so you can read files where you already keep them.</p>
+      <p>Hosted cloud uploads have been retired. No more “upload it, wait, which copy was that?” Google Drive import is planned so files can stay where they already are.</p>
       <p className="mt-2 text-xs text-foreground-muted">For now, open local PDF, EPUB, and TXT files in the desktop app. No upload or sign-in needed.</p>
     </InlineNotice>
   );

@@ -4,6 +4,33 @@ Resolved and fixed issues moved from `docs/issues.md` and `docs/BUGS.md`.
 
 ---
 
+### ISSUE-SEC-03: Document Streaming Proxy & Cloud Uploads Lack Read-Access Controls [RESOLVED IN CODE]
+- **Severity:** High
+- **Description:** `apps/server/src/router/proxy.js` served hosted documents without authorization, and `apps/server/src/upload/upload.js` made uploads public. A prior check confirmed unauthenticated access with mocked storage.
+- **Remediation Applied:** `91a9d3d` removed both code paths and the frontend proxy caller. The access settings of previously uploaded objects were not checked.
+
+### ISSUE-LEG-02: Misleading Upload Module Names for Metadata Registration [RESOLVED]
+- **Severity:** Low
+- **Remediation Applied:** `91a9d3d` removed `apps/server/src/upload/upload.js` and `apps/server/src/router/fileUpload.js`.
+
+### ISSUE-LEG-03: Duplicate Local File Registration Endpoints [RESOLVED]
+- **Severity:** Medium
+- **Remediation Applied:** `91a9d3d` removed `/localUpload` and its Electron caller; `/files/local` remains in `apps/server/src/app.js`.
+
+### ISSUE-LEG-05: Global Cloud Flag Blocks Non-Legacy Sources [RESOLVED]
+- **Severity:** Medium
+- **Remediation Applied:** `91a9d3d` removed `CLOUD_STORAGE_ENABLED` and replaced it with the legacy URL check in `apps/web/utils/fileUrls.ts`. Drive reading itself is still tracked in ISSUE-DRV-03.
+
+### ISSUE-LEG-06: GCS Deletion Callbacks [RESOLVED]
+- **Severity:** Low
+- **Remediation Applied:** `91a9d3d` removed GCS calls from `apps/server/src/files/deleteFile.js`.
+
+### ISSUE-DRV-02: Drive Metadata Registration Lacks Verification [REMOVED]
+- **Severity:** Medium
+- **Remediation Applied:** `91a9d3d` removed `addDriveFile` and its route. A future registration flow still needs to verify access.
+
+---
+
 ### ISSUE-SEC-02: Electron `mfr-local` Protocol Permits Arbitrary Host File Access [RESOLVED]
 - **Severity:** High
 - **Status:** Resolved

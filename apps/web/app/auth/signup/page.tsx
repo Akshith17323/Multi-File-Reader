@@ -169,7 +169,7 @@ function Signuppage() {
     const passwordsDontMatch = confirmPassword && password !== confirmPassword;
 
     return (
-        <AuthLayout title="Create account" description="Your books and documents, together in one library.">
+        <AuthLayout title="Create account" description="Page 42 on one device, page 42 on the next. Create an account to sync bookmarks.">
             {/* Error Alert */}
             {error && (
                 <InlineNotice tone="error" className="mb-4" onDismiss={() => setError("")}>{error}</InlineNotice>
