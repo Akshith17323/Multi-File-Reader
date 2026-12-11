@@ -88,8 +88,7 @@ Each format requires a different application to read, manage, or edit, which inc
 
 **Google Drive import — coming soon.** The UI shows a disabled preview of this feature; it does not authorize or read Drive files yet. The branch workflow and step-by-step local-first/Google Drive refactor plan are kept locally in `DEVELOPMENT_PLAN.md`, which is excluded from Git.
 
-The following are deferred beyond the first refactor release:
-- **Web local-file reading:** Open selected files in the browser without uploading them to a server.
+**Browser-local reading is available now.** Open PDF, EPUB, TXT, and Markdown files in the browser without uploading them to a server.
 
 ### Other unscheduled ideas
 - AI-powered text summarization for files  
@@ -123,9 +122,41 @@ JWT, and storage credentials must remain in the server deployment.
 
 ## Build the desktop application
 
-Run `npm run build` from the repository root. The `scripts` and `build` sections in `package.json` build the Next.js reader and run Electron Builder. Installers and an application archive for the build machine's platform and architecture go into `release/`. On macOS this includes a `.dmg`, `.zip`, and unpacked `.app`. Use `npm run package:electron` to produce only the unpacked application, or `npm run build:web` for the web application alone. `npm start` opens Electron with the configured development servers already running.
+Build on the operating system where you plan to run the app. Install Git and Node.js 22 first, then clone the repository and install its dependencies:
+
+```sh
+git clone https://github.com/Akshith17323/Multi-File-Reader.git
+cd Multi-File-Reader
+npm ci
+```
+
+### Build for macOS
+
+From the repository root on a Mac:
+
+```sh
+npm run build -- --mac
+```
+
+When the build finishes, open the `.dmg` in `release/`, drag **MultiReader** to **Applications**, and launch it there. This local build is unsigned; a public macOS installer requires signing and notarization.
+
+### Build for Windows
+
+From the repository root on Windows:
+
+```powershell
+npm run build -- --win
+```
+
+The configured NSIS target writes a setup `.exe` to `release/` if the build succeeds. This is a build-from-source option; no Windows installer is published yet.
+
+### Packaging and website links
+
+Use `npm run package:electron` to produce only the unpacked application or `npm run build:web` for the web application alone. `npm start` opens Electron with the configured development servers already running.
 
 The packaged application includes the production Next.js reader and starts it on `127.0.0.1:17767`. You do not need to start development servers to read local documents. The stable address preserves local library entries and bookmarks between launches.
+
+The website shows build instructions by default. Once a signed macOS installer is ready, set `NEXT_PUBLIC_DESKTOP_RELEASES_URL` to its download URL before building the website. The general **Desktop app setup** link can be overridden separately with `NEXT_PUBLIC_DESKTOP_APP_URL`.
 
 ### File sources and cloud upload retirement
 
@@ -137,12 +168,10 @@ The hosted upload endpoint, browser upload form, and native upload actions have 
 
 `NEXT_PUBLIC_CLOUD_STORAGE_ENABLED` only controls legacy hosted-document reads. It cannot re-enable uploads or activate the upcoming Drive import.
 
-The **Desktop app setup** link points to the build instructions above. Set `NEXT_PUBLIC_DESKTOP_APP_URL` to your published desktop download or setup page before building to use a different destination.
-
 Cloud features use `https://multi-file-reader-server.vercel.app` by default. To package the app for another backend, set its public address during the build:
 
 ```bash
 ELECTRON_BACKEND_URL=https://your-backend.example npm run build
 ```
 
-The backend service and its database/storage credentials are not bundled. The macOS build is unsigned for local use; public distribution requires signing and notarization.
+The backend service and its database/storage credentials are not bundled.
