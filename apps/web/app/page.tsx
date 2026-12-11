@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, BookOpen, Download, FileText, FolderOpen, Layers, Lock, Monitor } from "lucide-react";
+import { ArrowRight, BookOpen, FileText, FolderOpen, Layers, Lock, Monitor } from "lucide-react";
 import AppShell from "@/components/ui/AppShell";
 import FormatShowcase from "@/components/ui/FormatShowcase";
-import { DESKTOP_RELEASES_URL } from "@/config/serviceStatus";
+import { DESKTOP_MACOS_BUILD_URL, DESKTOP_RELEASES_URL, DESKTOP_WINDOWS_BUILD_URL } from "@/config/serviceStatus";
 import { useEnvironment } from "@/hooks/useEnvironment";
 import { openBrowserFiles } from "@/services/browserFiles";
 import { createReaderUrl } from "@/utils/readerSession";
@@ -67,9 +67,9 @@ export default function Home() {
               </button>
             )}
             {!isElectron && (
-              <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noopener noreferrer" className="mfr-button-secondary min-h-11 px-5">
-                <Download size={16} aria-hidden="true" />
-                Get the desktop app
+              <a href="#desktop" className="mfr-button-secondary min-h-11 px-5">
+                <Monitor size={16} aria-hidden="true" />
+                Desktop setup
               </a>
             )}
           </div>
@@ -102,20 +102,28 @@ export default function Home() {
         </ul>
       </section>
 
-      <section aria-label="Download" className="mfr-panel rounded-2xl p-6 sm:p-8">
+      <section id="desktop" aria-labelledby="desktop-title" className="mfr-panel scroll-mt-24 rounded-2xl p-6 sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1.5">
-            <h2 className="text-xl font-medium tracking-tight text-foreground sm:text-2xl">The Wi-Fi can take a day off</h2>
+            <h2 id="desktop-title" className="text-xl font-medium tracking-tight text-foreground sm:text-2xl">MultiReader for desktop</h2>
             <p className="max-w-md text-sm leading-relaxed text-foreground-muted">
               The desktop app opens files straight from the computer and remembers the reading spot between launches, even offline.
             </p>
+            <p className="text-xs text-foreground-muted">
+              {DESKTOP_RELEASES_URL ? "Windows is build-from-source only for now." : "No installer is available here yet. You can build from source."}
+            </p>
           </div>
-          <div className="flex shrink-0 flex-col items-start gap-1.5">
-            <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noopener noreferrer" className="mfr-button-primary min-h-11 px-5">
+          <div className="flex shrink-0 flex-col gap-2">
+            <a href={DESKTOP_RELEASES_URL || DESKTOP_MACOS_BUILD_URL} target="_blank" rel="noopener noreferrer" className="mfr-button-primary min-h-11 px-5">
               <Monitor size={16} aria-hidden="true" />
-              Download for macOS
+              {DESKTOP_RELEASES_URL ? "Download for macOS" : "macOS build instructions"}
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
-            <span className="text-xs text-foreground-muted">Windows and Linux builds are coming later</span>
+            <a href={DESKTOP_WINDOWS_BUILD_URL} target="_blank" rel="noopener noreferrer" className="mfr-button-secondary min-h-11 px-5">
+              <FileText size={16} aria-hidden="true" />
+              Windows build instructions
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
           </div>
         </div>
       </section>
