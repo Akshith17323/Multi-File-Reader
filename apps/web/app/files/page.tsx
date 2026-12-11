@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { Trash2, BookOpen, Edit2, ChevronDown, Search, FileText, Layers, Monitor, Cloud, FolderOpen } from "lucide-react";
 import AppShell, { PageHeader } from "@/components/ui/AppShell";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
-import { CLOUD_STORAGE_ENABLED, CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
+import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
 import { apiClient } from "@/services/apiClient";
 import dynamic from "next/dynamic";
 import { createReaderUrl, getLastReaderSession, removeFileFromReaderSession } from "@/utils/readerSession";
 import { removeLocalLibraryFile, updateLocalLibraryFile } from "@/utils/localLibrary";
 import { deleteBookmarkUnified, getLocalBookmark, saveLocalBookmark } from "@/utils/localBookmarks";
-import { isLocalFileUrl, normalizeFileUrl } from "@/utils/fileUrls";
+import { isLocalFileUrl, isLegacyCloudUrl, normalizeFileUrl } from "@/utils/fileUrls";
 import { deleteBrowserFile, isBrowserFileUrl, openBrowserFiles } from "@/services/browserFiles";
 import { FileAdapter } from "@/services/fileAdapter";
 import { loadLibraryPage } from "@/services/library";
@@ -175,13 +175,13 @@ export default function FilesPage() {
   };
 
   const handleRead = (file: FileData) => {
-    if (!CLOUD_STORAGE_ENABLED && !isLocalFileUrl(file.url)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
+    if (isLegacyCloudUrl(file.url)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
     if (isLocalFileUrl(file.url) && !isBrowserFileUrl(file.url) && !isElectron()) { setNotice({ tone: "info", message: "Open this local file in the desktop app." }); return; }
     router.push(createReaderUrl([file.url]));
   };
 
   const handleOpenInNewTab = (file: FileData) => {
-    if (!CLOUD_STORAGE_ENABLED && !isLocalFileUrl(file.url)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
+    if (isLegacyCloudUrl(file.url)) { setNotice({ tone: "warning", message: CLOUD_STORAGE_UNAVAILABLE_MESSAGE }); return; }
     if (isLocalFileUrl(file.url) && !isBrowserFileUrl(file.url) && !isElectron()) { setNotice({ tone: "info", message: "Open this local file in the desktop app." }); return; }
     const urls = getLastReaderSession()?.fileUrls || [];
     const existing = urls.indexOf(file.url);

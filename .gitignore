@@ -70,10 +70,10 @@ Thumbs.db
 *.sublime-workspace
 
 # Study notes and reference material: keep locally, exclude from Git
-/PROJECT_DOCS.md
+/docs/PROJECT_DOCS.md
 /ELECTRON_REFERENCE.local.md
 /EXPECTED_FEATURES.md
-/DEVELOPMENT_PLAN.md
+/docs/DEVELOPMENT_PLAN.md
 *.local.md
 *.local.txt
 *.local.json
@@ -85,7 +85,9 @@ Thumbs.db
 /UI_Imporvemetns.md
 
 # Local issue tracker
-/BUGS.md
+/docs/issues.md
+/docs/issues-archive.md
+/docs/upcoming-features.md
 
 # Local agent agreement and project notes
 /AGENTS.md
@@ -95,6 +97,8 @@ Thumbs.db
 /docs/upcoming-features.md
 
 # Next.js generates local agent instructions during development.
+# Local agent instructions & working agreements
+/AGENTS.md
 /apps/web/AGENTS.md
 Multi_File_Reader_Prompt_History.docx
 Multi_File_Reader_Prompt_History.md

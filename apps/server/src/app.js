@@ -3,8 +3,6 @@ const express = require("express");
 require('dotenv').config(); // Ensure env vars are loaded
 const cors = require("cors")
 const authRoutes = require('./router/authroutes')
-const fileUploadRouter = require('./router/fileUpload')
-const proxyRouter = require('./router/proxy')
 const bookmarkRoutes = require('./router/bookmarkRoutes');
 const { get_all_files } = require('./files/allFiles')
 const middleware = require('./middleware/authMiddleware')
@@ -52,9 +50,6 @@ app.use(
   })
 );
 app.use(express.json());
-// proxy route to stream external resources (useful if GCS CORS can't be changed)
-app.use('/', proxyRouter)
-app.use('/', fileUploadRouter)
 app.use('/api/auth', authRoutes)
 app.use('/api/bookmarks', bookmarkRoutes);
 // mount files listing as GET handler
