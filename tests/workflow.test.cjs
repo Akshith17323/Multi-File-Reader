@@ -901,3 +901,23 @@ test('web library loading still reports backend failures', async () => {
   const { loadLibraryPage } = browser.load('apps/web/services/library.ts');
   await assert.rejects(loadLibraryPage(tokenFor('a'), { page: 1, limit: 24 }), /Backend offline/);
 });
+
+test('library normalizes cloud URLs without local files and sorts missing dates cleanly', async () => {
+  const cloud = [
+    { id: '1', name: 'a.pdf', url: 'local:///a.pdf', metadata: { size: '1 KB', updated: '2026-01-01', contentType: 'application/pdf' } },
+    { id: '2', name: 'bad.txt', url: 'mfr-local:///bad.txt', metadata: { size: '1 KB', updated: 'not-a-date', contentType: 'text/plain' } },
+  ];
+  const browser = browserModules({
+    getAllFiles: async () => ({ files: cloud, pagination: { totalPages: 1, currentPage: 1 } }),
+  });
+  const { loadLibraryPage } = browser.load('apps/web/services/library.ts');
+  const cloudOnly = await loadLibraryPage(tokenFor('a'), { page: 1, limit: 24 });
+  assert.equal(cloudOnly.files[0].url, 'mfr-local://localhost/a.pdf');
+
+  browser.window.electronAPI = {};
+  const local = browser.load('apps/web/utils/localLibrary.ts');
+  browser.localStorage.setItem('token', tokenFor('a'));
+  await local.saveLocalFileToLibrary({ name: 'c.txt', url: 'mfr-local:///c.txt', contentType: 'text/plain' }, false);
+  const merged = await loadLibraryPage(tokenFor('a'), { page: 1, limit: 24, sortBy: 'createdAt', order: 'desc' });
+  assert.deepEqual(plain(merged.files.map(f => f.name)), ['c.txt', 'a.pdf', 'bad.txt']);
+});
