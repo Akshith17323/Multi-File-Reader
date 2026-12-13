@@ -6,12 +6,12 @@ import { Trash2, BookOpen, Edit2, ChevronDown, Search, FileText, Layers, Monitor
 import AppShell, { PageHeader } from "@/components/ui/AppShell";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
 import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
-import { apiClient } from "@/services/apiClient";
 import dynamic from "next/dynamic";
 import { createReaderUrl, getLastReaderSession, removeFileFromReaderSession } from "@/utils/readerSession";
 import { removeLocalLibraryFile, updateLocalLibraryFile } from "@/utils/localLibrary";
 import { deleteBookmarkUnified, getLocalBookmark, saveLocalBookmark } from "@/utils/localBookmarks";
 import { isLocalFileUrl, isLegacyCloudUrl, normalizeFileUrl } from "@/utils/fileUrls";
+import { syncFileDeletion, syncFileUpdate } from "@/utils/pendingFileMutations";
 import { deleteBrowserFile, isBrowserFileUrl, openBrowserFiles } from "@/services/browserFiles";
 import { FileAdapter } from "@/services/fileAdapter";
 import { loadLibraryPage } from "@/services/library";
@@ -134,17 +134,16 @@ export default function FilesPage() {
     try {
       const token = localStorage.getItem("token");
       if (!token && !isElectron()) throw new Error("Please sign in again");
-      if (deletingFile) {
-        if (token && !deletingFile.id.startsWith("local_")) await apiClient.deleteFile(token, deletingFile.id);
-        await deleteBookmarkUnified(token, deletingFile.url);
-        if (localStorage.getItem("token") !== token) return;
-        removeLocalLibraryFile(deletingFile.url);
-        removeFileFromReaderSession(deletingFile.url);
-        if (isBrowserFileUrl(deletingFile.url)) await deleteBrowserFile(deletingFile.url);
-        setFiles(prev => prev.filter(file => file.id !== deletingFile.id));
-        await fetchFiles();
-        setNotice({ tone: "success", message: "File deleted successfully." });
-      }
+      if (!deletingFile) return;
+      await deleteBookmarkUnified(token, deletingFile.url);
+      if (localStorage.getItem("token") !== token) return;
+      removeLocalLibraryFile(deletingFile.url);
+      removeFileFromReaderSession(deletingFile.url);
+      if (isBrowserFileUrl(deletingFile.url)) await deleteBrowserFile(deletingFile.url);
+      setFiles(prev => prev.filter(file => file.id !== deletingFile.id));
+      const synced = await syncFileDeletion(token, deletingFile.id, deletingFile.url);
+      await fetchFiles();
+      setNotice({ tone: "success", message: synced ? "File deleted." : "File deleted on this device. Cloud sync resumes when the backend is reachable." });
     } catch (error) { setNotice({ tone: "error", message: error instanceof Error ? error.message : "Could not delete file" }); }
     finally { mutationInFlight.current = false; setMutating(false); }
   };
@@ -158,18 +157,18 @@ export default function FilesPage() {
     try {
       const token = localStorage.getItem("token");
       if (!token && !isElectron()) throw new Error("Please sign in again");
-      const original = files.find(file => file.id === fileId)!;
+      const original = files.find(file => file.id === fileId);
+      if (!original) { setEditingFileId(null); setNewFileName(""); return; }
       const extension = original.name.includes(".") ? original.name.slice(original.name.lastIndexOf(".")) : "";
       const requestedName = newFileName.trim().toLowerCase().endsWith(extension.toLowerCase()) ? newFileName.trim() : newFileName.trim() + extension;
-      const result = token && !fileId.startsWith("local_") ? await apiClient.updateFile(token, fileId, requestedName) : null;
-      const name = result?.file?.fileName || requestedName;
-      updateLocalLibraryFile(original.url, { name });
+      updateLocalLibraryFile(original.url, { name: requestedName });
       const bookmark = getLocalBookmark(original.url);
-      if (bookmark) saveLocalBookmark({ ...bookmark, fileName: name }, true);
-      setFiles(prev => prev.map(file => file.id === fileId ? { ...file, name } : file));
+      if (bookmark) saveLocalBookmark({ ...bookmark, fileName: requestedName }, true);
+      setFiles(prev => prev.map(file => file.id === fileId ? { ...file, name: requestedName } : file));
       setEditingFileId(null);
       setNewFileName("");
-      setNotice({ tone: "success", message: "File renamed successfully." });
+      const synced = await syncFileUpdate(token, fileId, original.url, { fileName: requestedName });
+      setNotice({ tone: "success", message: synced ? "File renamed." : "File renamed on this device. Cloud sync resumes when the backend is reachable." });
     } catch (error) { setNotice({ tone: "error", message: error instanceof Error ? error.message : "Could not rename file" }); }
     finally { mutationInFlight.current = false; setMutating(false); }
   };
