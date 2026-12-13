@@ -1,6 +1,7 @@
 import { apiClient } from '@/services/apiClient';
 import { isElectron } from '@/hooks/useEnvironment';
 import { getLocalLibraryFiles, type LocalFileRecord } from '@/utils/localLibrary';
+import { applyPendingFileChanges } from '@/utils/pendingFileMutations';
 import { getDocumentUrl, normalizeFileUrl } from '@/utils/fileUrls';
 import { isBrowserFileUrl } from '@/services/browserFiles';
 
@@ -19,7 +20,7 @@ export async function loadLibraryPage(token: string | null, query: LibraryQuery)
         const result = await apiClient.getAllFiles(token, params.toString());
         return {
           ...result,
-          files: Array.isArray(result.files) ? result.files.map((file: LibraryFile) => ({ ...file, url: normalizeFileUrl(file.url) })) : result.files,
+          files: Array.isArray(result.files) ? applyPendingFileChanges(result.files.map((file: LibraryFile) => ({ ...file, url: normalizeFileUrl(file.url) }))) : result.files,
         };
       }
       // Merge before pagination so local entries never disappear between cloud pages.
@@ -41,7 +42,7 @@ export async function loadLibraryPage(token: string | null, query: LibraryQuery)
   const byUrl = new Map<string, LibraryFile>();
   for (const file of [...local, ...cloud]) byUrl.set(getDocumentUrl(file.url), { ...file, url: normalizeFileUrl(file.url) });
   const types: Record<string, string> = { pdf: 'application/pdf', epub: 'application/epub+zip', txt: 'text/plain' };
-  const files = [...byUrl.values()].filter(file => file.name.toLowerCase().includes((query.search || '').toLowerCase()) && (!query.type || file.metadata.contentType === types[query.type]));
+  const files = applyPendingFileChanges([...byUrl.values()]).filter(file => file.name.toLowerCase().includes((query.search || '').toLowerCase()) && (!query.type || file.metadata.contentType === types[query.type]));
   const updatedTime = (file: LibraryFile) => Date.parse(file.metadata?.updated) || 0;
   files.sort((a, b) => (query.sortBy === 'name' ? a.name.localeCompare(b.name) : updatedTime(a) - updatedTime(b)) * (query.order === 'asc' ? 1 : -1));
   const totalPages = Math.max(1, Math.ceil(files.length / query.limit));

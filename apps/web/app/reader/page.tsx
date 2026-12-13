@@ -21,6 +21,7 @@ import { saveReaderSession, getLastReaderSession, clearReaderSession, createRead
 import { getFileName, normalizeFileUrl, isLocalFileUrl, isLegacyCloudUrl } from "@/utils/fileUrls";
 import { getLocalLibraryFiles } from "@/utils/localLibrary";
 import { apiClient } from "@/services/apiClient";
+import { syncFileUpdate } from "@/utils/pendingFileMutations";
 import { DocumentSearch } from "@/components/DocumentSearch";
 import { migrateLocalAnnotations } from "@/utils/localAnnotations";
 import { AlertTriangle, Link2 } from "lucide-react";
@@ -281,18 +282,24 @@ function ReaderContent() {
                 setNotice({ tone: "success", message: "File is available again." });
                 return;
             }
-            let libraryFile = getLocalLibraryFiles().find(file => file.url === oldUrl);
+            const localFile = getLocalLibraryFiles().find(file => normalizeFileUrl(file.url) === oldUrl);
+            let libraryFile = localFile;
             const currentToken = localStorage.getItem("token");
             await flushBookmarkSync(currentToken, oldUrl);
             const oldBookmark = await getBookmarkUnified(currentToken, oldUrl);
             if (!libraryFile && currentToken) {
-                const result = await apiClient.getAllFiles(currentToken, `search=${encodeURIComponent(activeFile.name)}&limit=100`);
-                libraryFile = result.files?.find((file: { url: string }) => normalizeFileUrl(file.url) === oldUrl);
+                try {
+                    const remote = await apiClient.getAllFiles(currentToken, `search=${encodeURIComponent(activeFile.name)}&limit=100`);
+                    libraryFile = remote.files?.find((file: { url: string }) => normalizeFileUrl(file.url) === oldUrl);
+                } catch (err) {
+                    // The local copy can be relinked without the backend; the cloud row waits for the queue.
+                    console.warn("Could not look up this file in the cloud:", err);
+                }
             }
-            if (libraryFile && localStorage.getItem("token")) {
-                if (!libraryFile.id.startsWith("local_")) await apiClient.updateFile(localStorage.getItem("token")!, libraryFile.id, { fileUrl: newUrl, fileName: result.fileName, fileSize: result.fileSize, fileType: result.fileType });
+            if (libraryFile) {
+                void syncFileUpdate(currentToken, libraryFile.id, oldUrl, { fileUrl: newUrl, fileName: result.fileName, fileSize: result.fileSize, fileType: result.fileType });
             }
-            if (libraryFile && getLocalLibraryFiles().some(file => file.url === oldUrl)) updateLocalLibraryFile(oldUrl, { url: newUrl, name: result.fileName });
+            if (localFile) updateLocalLibraryFile(localFile.url, { url: newUrl, name: result.fileName });
             else await saveLocalFileToLibrary({ name: result.fileName, url: newUrl, size: result.fileSize, contentType: result.fileType });
             const newName = result.fileName;
 
