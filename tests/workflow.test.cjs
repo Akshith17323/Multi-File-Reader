@@ -80,7 +80,7 @@ test('Drive import announcement replaces the upload pause regardless of legacy s
     assert.match(banner, /role="status"/);
     assert.doesNotMatch(banner, /November 30|temporarily unavailable|currently paused/);
 
-    for (const pathname of ['/fileupload', '/reader', '/reader/document']) {
+    for (const pathname of ['/add', '/reader', '/reader/document']) {
       browser.window.location.pathname = pathname;
       assert.equal(render(DriveImportBanner), '');
       assert.match(render(DriveImportNotice), /Google Drive import — coming soon/);
@@ -96,7 +96,7 @@ test('add-files UI has only local opening and a disabled upcoming Drive import',
     for (const enabled of [false, true]) {
       const browser = browserModules({}, { process: { env: { NEXT_PUBLIC_CLOUD_STORAGE_ENABLED: String(enabled) } } });
       if (desktop) browser.window.electronAPI = {};
-      const AddFiles = browser.load('apps/web/app/fileupload/page.tsx').default;
+      const AddFiles = browser.load('apps/web/app/add/page.tsx').default;
       const markup = renderToStaticMarkup(createElement(AddFiles));
       const buttons = markup.match(/<button\b[\s\S]*?<\/button>/g) || [];
       const driveButton = buttons.find(button => button.includes('Import from Google Drive'));

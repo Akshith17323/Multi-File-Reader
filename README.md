@@ -178,7 +178,7 @@ Hosted cloud uploads have been retired to remove the extra upload step and avoid
 
 Google Drive import is planned so users can read documents where they already keep them, without copying them to application-owned storage. It is not implemented yet.
 
-The hosted upload endpoint, browser upload form, and native upload actions have been removed. `/fileupload` remains the **Add files** page to preserve existing navigation. Legacy GCS read/delete support remains; removing the upload feature does not delete storage objects or saved bookmarks.
+The hosted upload endpoint, browser upload form, and native upload actions have been removed. `/add` is the **Add files** page for local files and folders, and `/fileupload` redirects to it so existing links keep working. Legacy GCS read/delete support remains; removing the upload feature does not delete storage objects or saved bookmarks.
 
 `NEXT_PUBLIC_CLOUD_STORAGE_ENABLED` only controls legacy hosted-document reads. It cannot re-enable uploads or activate the upcoming Drive import.
 
