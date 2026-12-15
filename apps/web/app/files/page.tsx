@@ -214,7 +214,7 @@ export default function FilesPage() {
             <button disabled={openingLocal} onClick={() => openLocal()} className="mfr-button-primary"><Monitor size={16} />{openingLocal ? 'Opening…' : isDesktop ? 'Open local files' : 'Open files'}</button>
             {isDesktop && <>
               <button disabled={openingLocal} onClick={() => openLocal(true)} className="mfr-button-secondary"><FolderOpen size={16} />Open folder</button>
-              <button onClick={() => router.push("/fileupload")} className="mfr-button-secondary"><FolderOpen size={16} />Add files</button>
+              <button onClick={() => router.push("/add")} className="mfr-button-secondary"><FolderOpen size={16} />Add files</button>
             </>}
           </div>}
         />

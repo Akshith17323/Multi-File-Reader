@@ -18,7 +18,7 @@ export default function DriveImportNotice({ className = "", showAction = true, i
       icon={<CloudDownload size={21} />}
       className={className}
       action={showAction ? (isDesktop
-        ? <Link href="/fileupload" className="mfr-button-secondary"><FolderOpen size={16} aria-hidden="true" />Open local files</Link>
+        ? <Link href="/add" className="mfr-button-secondary"><FolderOpen size={16} aria-hidden="true" />Open local files</Link>
         : <DesktopAppLink />) : undefined}
     >
       <p>Hosted cloud uploads have been retired to remove the extra upload step and avoid duplicate copies. Google Drive import is planned so you can read files where you already keep them.</p>
@@ -30,7 +30,7 @@ export default function DriveImportNotice({ className = "", showAction = true, i
 export function DriveImportBanner() {
   const pathname = usePathname();
   // The add-files screen has its own notice; keep announcements out of the reader.
-  if (pathname === "/fileupload" || pathname === "/reader" || pathname?.startsWith("/reader/")) return null;
+  if (pathname === "/add" || pathname === "/reader" || pathname?.startsWith("/reader/")) return null;
 
   return <div className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-[1500px] shrink-0 sm:w-[calc(100%-3rem)] lg:w-[calc(100%-6rem)]"><DriveImportNotice /></div>;
 }

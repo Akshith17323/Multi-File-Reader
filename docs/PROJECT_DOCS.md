@@ -91,7 +91,6 @@ For the original Electron notes, also read `ELECTRON_REFERENCE.local.md`.
 | `/files/:id` | PATCH | Update file metadata |
 | `/files/:filename` | DELETE | Delete the user's file entry |
 | `/files/local` | POST | Register a local document |
-| `/localUpload`, `/driveUpload` | POST | Register local or drive source metadata |
 | `/api/bookmarks/all` | GET | List the user's bookmarks |
 | `/api/bookmarks` | GET, POST, DELETE | Read, save, or delete a bookmark |
 | `/proxy?url=...` | GET, HEAD | Stream an object from the configured storage bucket |

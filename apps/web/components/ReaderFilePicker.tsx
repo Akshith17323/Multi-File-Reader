@@ -79,7 +79,7 @@ export default function ReaderFilePicker({ onClose, onOpen, onOpenLocal, openUrl
       </div>
       </div>
       {pages > 1 && <footer className="flex shrink-0 items-center justify-between border-t border-border-subtle p-3 text-xs"><button type="button" disabled={page<=1 || loading} onClick={()=>setPage(value=>value-1)} className="mfr-button-secondary">Previous</button><span>{page} / {pages}</span><button type="button" disabled={page>=pages || loading} onClick={()=>setPage(value=>value+1)} className="mfr-button-secondary">Next</button></footer>}
-      <div className="shrink-0 border-t border-border-subtle px-4 py-3 text-xs text-foreground-muted">Need to add a file? <Link href="/fileupload" className="font-medium text-primary underline">Add files</Link></div>
+      <div className="shrink-0 border-t border-border-subtle px-4 py-3 text-xs text-foreground-muted">Need to add a file? <Link href="/add" className="font-medium text-primary underline">Add files</Link></div>
     </div>
   </dialog>;
 }

@@ -44,17 +44,6 @@ This document provides an exhaustive inventory of all existing issues, architect
 
 ---
 
-### ISSUE-LEG-02: Misleading "Upload" Module Names for Metadata Registration
-- **Severity:** Low / Maintenance
-- **Affected Components:**
-  - `apps/server/src/upload/upload.js`
-  - `apps/server/src/router/fileUpload.js`
-- **Description:** The files `apps/server/src/upload/upload.js` and `apps/server/src/router/fileUpload.js` no longer handle actual file uploads. Instead, they only register metadata (`addLocalFile` and `addDriveFile`).
-- **Impact:** Misleading naming causes confusion regarding where file ingestion and metadata registration live.
-- **Remediation:** Rename routes and modules to reflect their actual purpose, such as `apps/server/src/routes/libraryRoutes.js` and `apps/server/src/controllers/documentController.js`.
-
----
-
 ### ISSUE-LEG-03: Redundant Duplicate Local File Registration Endpoints
 - **Severity:** Medium
 - **Affected Components:**
@@ -105,22 +94,7 @@ This document provides an exhaustive inventory of all existing issues, architect
 
 ---
 
-## 3. UI Routing & Navigation Legacy Debt
-
-### ISSUE-UI-01: Route `/fileupload` Name is Obsolete
-- **Severity:** Low / UX
-- **Affected Components:**
-  - `apps/web/app/fileupload/page.tsx`
-  - `apps/web/components/Navbar.tsx`
-  - `apps/web/components/ReaderFilePicker.tsx`
-  - `apps/web/components/DriveImportNotice.tsx`
-  - `apps/web/app/reader/page.tsx`
-- **Description:** The folder and route are still named `/fileupload`, even though file uploading has been eliminated. The page currently functions as the "Add Files" screen (native file/folder picker for Electron, and desktop link / Drive notice for web).
-- **Remediation:** Migrate the route to `/add` or `/import` and provide a Next.js redirect from `/fileupload` to avoid breaking existing bookmarks and links.
-
----
-
-## 4. Google Drive Integration (The "New Project" Feature Gap)
+## 3. Google Drive Integration (The "New Project" Feature Gap)
 
 ### ISSUE-DRV-01: Google Drive Import Button is Disabled and Non-Functional
 - **Severity:** High (Core product direction)
@@ -152,7 +126,7 @@ This document provides an exhaustive inventory of all existing issues, architect
 
 ---
 
-## 5. Offline & Desktop Independence Issues
+## 4. Offline & Desktop Independence Issues
 
 ### ISSUE-OFF-01: Synced Local Files Cannot Be Managed Offline
 - **Severity:** Medium
@@ -177,7 +151,7 @@ This document provides an exhaustive inventory of all existing issues, architect
 
 ---
 
-## 6. State Synchronization & Multi-Account Integrity
+## 5. State Synchronization & Multi-Account Integrity
 
 ### ISSUE-SYNC-01: Web Account Switching Leaves Previous User's Library Visible
 - **Severity:** Medium
@@ -200,7 +174,7 @@ This document provides an exhaustive inventory of all existing issues, architect
 
 ---
 
-## 7. Outdated Documentation & Test Suite Gaps
+## 6. Outdated Documentation & Test Suite Gaps
 
 ### ISSUE-DOC-01: Outdated Configuration Guides & Documentation
 - **Severity:** Low
