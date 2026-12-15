@@ -169,7 +169,7 @@ function Signuppage() {
     const passwordsDontMatch = confirmPassword && password !== confirmPassword;
 
     return (
-        <AuthLayout title="Create account" description="Your books and documents, together in one library.">
+        <AuthLayout title="Create account" description="Page 42 on one device, page 42 on the next. Create an account to sync bookmarks.">
             {/* Error Alert */}
             {error && (
                 <InlineNotice tone="error" className="mb-4" onDismiss={() => setError("")}>{error}</InlineNotice>
@@ -178,14 +178,14 @@ function Signuppage() {
             <form onSubmit={handleSignup} className="space-y-4">
                 {/* Name Field */}
                 <div>
-                    <label htmlFor="name" className="block text-xs font-semibold text-foreground mb-1">
+                    <label htmlFor="name" className="block text-xs font-medium text-foreground mb-1">
                         Name
                     </label>
                     <input
                         type="text"
                         id="name"
                         autoComplete="name"
-                        placeholder="John Doe"
+                        placeholder="Your name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         disabled={isLoading}
@@ -195,7 +195,7 @@ function Signuppage() {
 
                 {/* Email Field */}
                 <div>
-                    <label htmlFor="email" className="block text-xs font-semibold text-foreground mb-1">
+                    <label htmlFor="email" className="block text-xs font-medium text-foreground mb-1">
                         Email
                     </label>
                     <input
@@ -212,7 +212,7 @@ function Signuppage() {
 
                 {/* Password Field */}
                 <div>
-                    <label htmlFor="password" className="block text-xs font-semibold text-foreground mb-1">
+                    <label htmlFor="password" className="block text-xs font-medium text-foreground mb-1">
                         Password
                     </label>
                     <div className="relative">
@@ -233,15 +233,15 @@ function Signuppage() {
                             disabled={isLoading}
                             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
                         >
-                            {showPassword ? <EyeClosed size={15} /> : <Eye size={15} />}
+                            {showPassword ? <EyeClosed size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
                         </button>
                     </div>
                 </div>
 
                 {/* Confirm Password Field */}
                 <div>
-                    <label htmlFor="confirm-password" className="block text-xs font-semibold text-foreground mb-1">
-                        Confirm Password
+                    <label htmlFor="confirm-password" className="block text-xs font-medium text-foreground mb-1">
+                        Confirm password
                     </label>
                     <div className="relative">
                         <input
@@ -264,7 +264,7 @@ function Signuppage() {
                             disabled={isLoading}
                             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
                         >
-                            {showConfirmPassword ? <EyeClosed size={15} /> : <Eye size={15} />}
+                            {showConfirmPassword ? <EyeClosed size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
                         </button>
                     </div>
                     {/* Password Match Indicator */}

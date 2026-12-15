@@ -1,5 +1,6 @@
 import { scopedStorageKey } from "./storageScope";
 import { apiClient } from "@/services/apiClient";
+import { cancelPendingFileDeletion } from "./pendingFileMutations";
 
 export interface LocalFileRecord {
   id: string;
@@ -36,6 +37,8 @@ export async function saveLocalFileToLibrary(file: {
   const size = typeof file.size === "number" ? `${(file.size / 1024).toFixed(1)} KB` : file.size;
   const existingFiles = getLocalLibraryFiles();
   const existingIndex = existingFiles.findIndex((f) => f.url === file.url);
+  // Re-saving a file the user deleted earlier cancels the queued cloud deletion.
+  if (existingIndex >= 0) cancelPendingFileDeletion(file.url);
 
   let record: LocalFileRecord;
 

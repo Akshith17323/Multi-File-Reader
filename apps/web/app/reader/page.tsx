@@ -21,6 +21,7 @@ import { saveReaderSession, getLastReaderSession, clearReaderSession, createRead
 import { getFileName, normalizeFileUrl, isLocalFileUrl, isLegacyCloudUrl } from "@/utils/fileUrls";
 import { getLocalLibraryFiles } from "@/utils/localLibrary";
 import { apiClient } from "@/services/apiClient";
+import { syncFileUpdate } from "@/utils/pendingFileMutations";
 import { DocumentSearch } from "@/components/DocumentSearch";
 import { migrateLocalAnnotations } from "@/utils/localAnnotations";
 import { AlertTriangle, Link2 } from "lucide-react";
@@ -281,18 +282,24 @@ function ReaderContent() {
                 setNotice({ tone: "success", message: "File is available again." });
                 return;
             }
-            let libraryFile = getLocalLibraryFiles().find(file => file.url === oldUrl);
+            const localFile = getLocalLibraryFiles().find(file => normalizeFileUrl(file.url) === oldUrl);
+            let libraryFile = localFile;
             const currentToken = localStorage.getItem("token");
             await flushBookmarkSync(currentToken, oldUrl);
             const oldBookmark = await getBookmarkUnified(currentToken, oldUrl);
             if (!libraryFile && currentToken) {
-                const result = await apiClient.getAllFiles(currentToken, `search=${encodeURIComponent(activeFile.name)}&limit=100`);
-                libraryFile = result.files?.find((file: { url: string }) => normalizeFileUrl(file.url) === oldUrl);
+                try {
+                    const remote = await apiClient.getAllFiles(currentToken, `search=${encodeURIComponent(activeFile.name)}&limit=100`);
+                    libraryFile = remote.files?.find((file: { url: string }) => normalizeFileUrl(file.url) === oldUrl);
+                } catch (err) {
+                    // The local copy can be relinked without the backend; the cloud row waits for the queue.
+                    console.warn("Could not look up this file in the cloud:", err);
+                }
             }
-            if (libraryFile && localStorage.getItem("token")) {
-                if (!libraryFile.id.startsWith("local_")) await apiClient.updateFile(localStorage.getItem("token")!, libraryFile.id, { fileUrl: newUrl, fileName: result.fileName, fileSize: result.fileSize, fileType: result.fileType });
+            if (libraryFile) {
+                void syncFileUpdate(currentToken, libraryFile.id, oldUrl, { fileUrl: newUrl, fileName: result.fileName, fileSize: result.fileSize, fileType: result.fileType });
             }
-            if (libraryFile && getLocalLibraryFiles().some(file => file.url === oldUrl)) updateLocalLibraryFile(oldUrl, { url: newUrl, name: result.fileName });
+            if (localFile) updateLocalLibraryFile(localFile.url, { url: newUrl, name: result.fileName });
             else await saveLocalFileToLibrary({ name: result.fileName, url: newUrl, size: result.fileSize, contentType: result.fileType });
             const newName = result.fileName;
 
@@ -558,7 +565,7 @@ function ReaderContent() {
             {notice && !isPickerOpen && <InlineNotice tone={notice.tone} className="m-3 shrink-0" onDismiss={() => setNotice(null)}>{notice.message}</InlineNotice>}
             {isSearchOpen && !isOffline && !cloudUnavailable && activeFile && <DocumentSearch key={activeFile.id} file={activeFile} onClose={() => setIsSearchOpen(false)} onGoToPage={(page) => readerRefs.current[activeFile.id]?.goToPage?.(page)} onGoToCfi={(cfi) => readerRefs.current[activeFile.id]?.goToCfi?.(cfi)} onGoToLine={line => readerRefs.current[activeFile.id]?.goToLine?.(line)} />}
             <div className="min-h-0 flex-1">
-            {openFiles.length === 0 ? <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center"><p className="text-lg font-semibold">Your reading space is ready</p><p className="text-sm text-foreground-muted">Open a document to start a new tab.</p><button type="button" className="mfr-button-primary" onClick={() => setIsPickerOpen(true)}>Open a document</button></div> : (
+            {openFiles.length === 0 ? <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center"><p className="text-lg font-medium">No tabs. Not even a preface.</p><p className="text-sm text-foreground-muted">Open a document and it gets a tab, not another window.</p><button type="button" className="mfr-button-primary" onClick={() => setIsPickerOpen(true)}>Open a document</button></div> : (
                 <div className="relative h-full w-full">
                 {cloudUnavailable && <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-background p-4 sm:p-6"><InlineNotice tone="warning" title="Hosted cloud document unavailable" className="max-w-2xl" action={<Link href="/add" className="mfr-button-secondary">Add files</Link>}>{CLOUD_STORAGE_UNAVAILABLE_MESSAGE}</InlineNotice></div>}
                 {isOffline && <div className="absolute inset-0 z-30 flex h-full w-full items-center justify-center overflow-y-auto bg-background p-4 text-foreground sm:p-6">

@@ -6,12 +6,12 @@ import { Trash2, BookOpen, Edit2, ChevronDown, Search, FileText, Layers, Monitor
 import AppShell, { PageHeader } from "@/components/ui/AppShell";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
 import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
-import { apiClient } from "@/services/apiClient";
 import dynamic from "next/dynamic";
 import { createReaderUrl, getLastReaderSession, removeFileFromReaderSession } from "@/utils/readerSession";
 import { removeLocalLibraryFile, updateLocalLibraryFile } from "@/utils/localLibrary";
 import { deleteBookmarkUnified, getLocalBookmark, saveLocalBookmark } from "@/utils/localBookmarks";
 import { isLocalFileUrl, isLegacyCloudUrl, normalizeFileUrl } from "@/utils/fileUrls";
+import { syncFileDeletion, syncFileUpdate } from "@/utils/pendingFileMutations";
 import { deleteBrowserFile, isBrowserFileUrl, openBrowserFiles } from "@/services/browserFiles";
 import { FileAdapter } from "@/services/fileAdapter";
 import { loadLibraryPage } from "@/services/library";
@@ -134,17 +134,16 @@ export default function FilesPage() {
     try {
       const token = localStorage.getItem("token");
       if (!token && !isElectron()) throw new Error("Please sign in again");
-      if (deletingFile) {
-        if (token && !deletingFile.id.startsWith("local_")) await apiClient.deleteFile(token, deletingFile.id);
-        await deleteBookmarkUnified(token, deletingFile.url);
-        if (localStorage.getItem("token") !== token) return;
-        removeLocalLibraryFile(deletingFile.url);
-        removeFileFromReaderSession(deletingFile.url);
-        if (isBrowserFileUrl(deletingFile.url)) await deleteBrowserFile(deletingFile.url);
-        setFiles(prev => prev.filter(file => file.id !== deletingFile.id));
-        await fetchFiles();
-        setNotice({ tone: "success", message: "File deleted successfully." });
-      }
+      if (!deletingFile) return;
+      await deleteBookmarkUnified(token, deletingFile.url);
+      if (localStorage.getItem("token") !== token) return;
+      removeLocalLibraryFile(deletingFile.url);
+      removeFileFromReaderSession(deletingFile.url);
+      if (isBrowserFileUrl(deletingFile.url)) await deleteBrowserFile(deletingFile.url);
+      setFiles(prev => prev.filter(file => file.id !== deletingFile.id));
+      const synced = await syncFileDeletion(token, deletingFile.id, deletingFile.url);
+      await fetchFiles();
+      setNotice({ tone: "success", message: synced ? "File deleted." : "File deleted on this device. Cloud sync resumes when the backend is reachable." });
     } catch (error) { setNotice({ tone: "error", message: error instanceof Error ? error.message : "Could not delete file" }); }
     finally { mutationInFlight.current = false; setMutating(false); }
   };
@@ -158,18 +157,18 @@ export default function FilesPage() {
     try {
       const token = localStorage.getItem("token");
       if (!token && !isElectron()) throw new Error("Please sign in again");
-      const original = files.find(file => file.id === fileId)!;
+      const original = files.find(file => file.id === fileId);
+      if (!original) { setEditingFileId(null); setNewFileName(""); return; }
       const extension = original.name.includes(".") ? original.name.slice(original.name.lastIndexOf(".")) : "";
       const requestedName = newFileName.trim().toLowerCase().endsWith(extension.toLowerCase()) ? newFileName.trim() : newFileName.trim() + extension;
-      const result = token && !fileId.startsWith("local_") ? await apiClient.updateFile(token, fileId, requestedName) : null;
-      const name = result?.file?.fileName || requestedName;
-      updateLocalLibraryFile(original.url, { name });
+      updateLocalLibraryFile(original.url, { name: requestedName });
       const bookmark = getLocalBookmark(original.url);
-      if (bookmark) saveLocalBookmark({ ...bookmark, fileName: name }, true);
-      setFiles(prev => prev.map(file => file.id === fileId ? { ...file, name } : file));
+      if (bookmark) saveLocalBookmark({ ...bookmark, fileName: requestedName }, true);
+      setFiles(prev => prev.map(file => file.id === fileId ? { ...file, name: requestedName } : file));
       setEditingFileId(null);
       setNewFileName("");
-      setNotice({ tone: "success", message: "File renamed successfully." });
+      const synced = await syncFileUpdate(token, fileId, original.url, { fileName: requestedName });
+      setNotice({ tone: "success", message: synced ? "File renamed." : "File renamed on this device. Cloud sync resumes when the backend is reachable." });
     } catch (error) { setNotice({ tone: "error", message: error instanceof Error ? error.message : "Could not rename file" }); }
     finally { mutationInFlight.current = false; setMutating(false); }
   };
@@ -209,7 +208,7 @@ export default function FilesPage() {
     <AppShell contentClassName="space-y-7">
         <PageHeader
           title="Library"
-          description="Browse, search, and continue reading your documents"
+          description="The PDF, the EPUB, and that one notes file finally have the same address. Find them all here."
           action={<div className="flex flex-wrap gap-2">
             <button disabled={openingLocal} onClick={() => openLocal()} className="mfr-button-primary"><Monitor size={16} />{openingLocal ? 'Opening…' : isDesktop ? 'Open local files' : 'Open files'}</button>
             {isDesktop && <>
@@ -241,7 +240,7 @@ export default function FilesPage() {
                 aria-label="Filter by file format"
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="mfr-input pr-8 font-semibold cursor-pointer appearance-none min-w-28"
+                className="mfr-input pr-8 font-medium cursor-pointer appearance-none min-w-28"
               >
                 <option value="">All Formats</option>
                 <option value="pdf">PDF</option>
@@ -255,7 +254,7 @@ export default function FilesPage() {
               <select
                 aria-label="Sort files"
                 onChange={handleSortChange}
-                className="mfr-input pr-8 font-semibold cursor-pointer appearance-none min-w-32"
+                className="mfr-input pr-8 font-medium cursor-pointer appearance-none min-w-32"
               >
                 <option value="newest">Newest First</option>
                 <option value="oldest">Oldest First</option>
@@ -289,13 +288,13 @@ export default function FilesPage() {
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-xl font-semibold text-foreground tracking-tight">
-                {search || typeFilter ? "No matching files" : "Your library is ready"}
+              <h3 className="text-xl font-medium text-foreground tracking-tight">
+                {search || typeFilter ? "No matching files" : "Not even a pamphlet yet"}
               </h3>
               <p className="text-foreground-muted text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
                 {search || typeFilter
-                  ? "Try clearing your search query or format filter to discover your documents."
-                  : isDesktop ? "Open local files or a folder to start your library." : "Open a PDF, EPUB, TXT, or Markdown file from this computer. It stays in your browser and never gets uploaded."}
+                  ? "Nothing turned up on this part of the shelf. Try clearing the search or format filter."
+                  : isDesktop ? "Open local files or a folder to give the shelf something to do." : "Open a PDF, EPUB, TXT, or Markdown file from this computer. It stays in the browser and never gets uploaded."}
               </p>
             </div>
 
@@ -352,7 +351,7 @@ export default function FilesPage() {
                       </span>
                       {/* Format Badge */}
                       <div className="absolute top-2 left-2 z-10">
-                        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${badge.bg} ${badge.color}`}>
+                        <span className={`text-xs font-mono font-medium px-1.5 py-0.5 rounded border ${badge.bg} ${badge.color}`}>
                           {badge.label}
                         </span>
                       </div>
@@ -501,7 +500,7 @@ export default function FilesPage() {
               <Trash2 size={20} />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-foreground mb-1">Delete Document</h3>
+              <h3 className="text-base font-medium text-foreground mb-1">Delete document</h3>
               <p className="text-foreground-muted text-xs leading-relaxed">
                 Are you sure you want to delete{" "}
                 <span className="font-medium text-foreground">&quot;{fileToDelete.name}&quot;</span>? This action cannot be undone.

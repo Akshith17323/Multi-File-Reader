@@ -7,7 +7,7 @@ export default function Brand({ href = "/" }: { href?: string }) {
       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-on-primary">
         <Library size={16} strokeWidth={1.5} aria-hidden="true" />
       </span>
-      <span className="text-base font-semibold tracking-tight text-foreground">MultiReader</span>
+      <span className="text-base font-medium tracking-tight text-foreground">MultiReader</span>
     </Link>
   );
 }

@@ -89,6 +89,14 @@ Thumbs.db
 /docs/issues-archive.md
 /docs/upcoming-features.md
 
+# Local agent agreement and project notes
+/AGENTS.md
+/CLAUDE.md
+/docs/issues.md
+/docs/issues-archive.md
+/docs/upcoming-features.md
+
+# Next.js generates local agent instructions during development.
 # Local agent instructions & working agreements
 /AGENTS.md
 /apps/web/AGENTS.md

@@ -21,7 +21,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Multi File Reader",
-  description: "Read and manage your books and documents in one place.",
+  description: "PDFs, EPUBs, and text files in one window. No more window scavenger hunt.",
 };
 
 export default function RootLayout({

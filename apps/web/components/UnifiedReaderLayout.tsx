@@ -97,7 +97,7 @@ export default function UnifiedReaderLayout(props: Props) {
         <div className="flex min-w-0 items-center gap-2">
           <button type="button" onClick={() => router.push('/files')} aria-label="Back to library" title="Back to library" className={iconClass}><ArrowLeft size={18} /></button>
           <BookOpen aria-hidden="true" size={18} className="hidden shrink-0 text-primary sm:block" />
-          <h1 className="truncate text-sm font-semibold">{activeFile?.name || 'Reader'}</h1>
+          <h1 className="truncate text-sm font-medium">{activeFile?.name || 'Reader'}</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={toggleTabPosition} aria-label="Tabs in sidebar" title={sidebarTabs ? 'Move tabs to the top' : 'Move tabs to the sidebar'} aria-pressed={sidebarTabs} className={`mfr-button-secondary min-h-10 px-3 text-xs ${sidebarTabs ? 'bg-primary/10' : ''}`}><PanelLeft size={18} /><span className="hidden sm:inline">Sidebar tabs</span></button>
@@ -108,7 +108,7 @@ export default function UnifiedReaderLayout(props: Props) {
 
       <div ref={readerBodyRef} className={`flex min-h-0 flex-1 ${sidebarTabs ? 'flex-row' : 'flex-col'}`}>
       <div id="document-tabs" aria-label={sidebarTabs ? 'Document sidebar' : undefined} style={sidebarTabs ? { width: sidebarWidth } : undefined} className={sidebarTabs ? "flex shrink-0 flex-col bg-surface/60 p-2" : "flex shrink-0 items-end border-b border-border-subtle bg-surface/60 px-2 pt-2"}>
-        {sidebarTabs && <p className="px-2 py-3 text-xs font-semibold text-foreground-muted">Open files · {openFiles.length}</p>}
+        {sidebarTabs && <p className="px-2 py-3 text-xs font-medium text-foreground-muted">Open files · {openFiles.length}</p>}
         <div role="tablist" aria-label="Open documents" aria-orientation={sidebarTabs ? "vertical" : "horizontal"} className={sidebarTabs ? "flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" : "flex min-w-0 flex-1 overflow-x-auto"}
           onKeyDown={event => {
             if (!(event.target as HTMLElement).matches('[role="tab"]')) return;
@@ -153,7 +153,7 @@ export default function UnifiedReaderLayout(props: Props) {
         }}><GripVertical aria-hidden="true" size={12} className="text-foreground-muted" /></div>}
 
       <div ref={contentRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col [--reader-controls-height:76px]">
-      {activeFile && <div ref={controlsRef} aria-label="Reader controls" className="absolute inset-x-3 bottom-3 z-30 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2 shadow-sm sm:inset-x-5 sm:px-5">
+      {activeFile && <div ref={controlsRef} aria-label="Reader controls" className="absolute inset-x-3 bottom-3 z-30 flex flex-wrap items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.06)] dark:shadow-none sm:inset-x-5 sm:px-5">
         {(isPdf || isEpub || isText) && <div className="flex items-center gap-1">
           <button type="button" onClick={props.onPrevPage} aria-label="Previous page" title="Previous page" disabled={!ready || props.atStart || (isPdf && (currentPage || 1) <= 1)} className={iconClass}><ChevronLeft size={18} /></button>
           {isPdf ? <form className="flex items-center gap-2 text-xs" onSubmit={event => {
@@ -161,8 +161,8 @@ export default function UnifiedReaderLayout(props: Props) {
             if (Number.isInteger(page) && page >= 1 && page <= (totalPages || 0)) props.onGoToPage(page);
             else setPageInput(String(currentPage || 1));
           }}><input type="number" min={1} max={totalPages || 1} value={pageInput} onChange={event => setPageInput(event.target.value)}
-            disabled={!ready} aria-label="Page number" className="h-9 w-14 rounded-lg border border-border-subtle bg-background px-2 text-center text-foreground" /><span className="whitespace-nowrap text-foreground-muted">/ {totalPages || '…'}</span><button type="submit" disabled={!ready} className="rounded-lg px-2 py-2 font-medium text-primary disabled:opacity-40">Go</button></form>
-            : <span className="min-w-12 text-center text-xs font-medium">{progress === undefined ? '…' : `${Math.round(progress)}%`}</span>}
+            disabled={!ready} aria-label="Page number" className="h-9 w-14 rounded-lg border border-border-subtle bg-background px-2 text-center font-mono tabular-nums text-foreground" /><span className="whitespace-nowrap font-mono tabular-nums text-foreground-muted">/ {totalPages || '…'}</span><button type="submit" disabled={!ready} className="rounded-lg px-2 py-2 font-medium text-primary disabled:opacity-40">Go</button></form>
+            : <span className="min-w-12 text-center font-mono text-xs font-medium tabular-nums">{progress === undefined ? '…' : `${Math.round(progress)}%`}</span>}
           <button type="button" onClick={props.onNextPage} aria-label="Next page" title="Next page" disabled={!ready || props.atEnd || (isPdf && !!totalPages && (currentPage || 1) + (viewMode.startsWith('two-page') ? 1 : 0) >= totalPages)} className={iconClass}><ChevronRight size={18} /></button>
         </div>}
 

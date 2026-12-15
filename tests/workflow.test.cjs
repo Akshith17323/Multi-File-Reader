@@ -111,6 +111,24 @@ test('add-files UI has only local opening and a disabled upcoming Drive import',
   }
 });
 
+test('homepage offers desktop build instructions and only advertises configured installers', () => {
+  const links = env => {
+    const Home = browserModules({}, { process: { env } }).load('apps/web/app/page.tsx').default;
+    return renderToStaticMarkup(createElement(Home)).match(/<a\b[\s\S]*?<\/a>/g);
+  };
+  const href = (anchors, label) => anchors.find(link => link.includes(label))?.match(/href="([^"]+)"/)?.[1] || '';
+  const setup = links({});
+  assert.equal(href(setup, 'Desktop setup'), '#desktop');
+  assert.match(href(setup, 'macOS build instructions'), /#build-for-macos$/);
+  assert.match(href(setup, 'Windows build instructions'), /#build-for-windows$/);
+  assert.equal(href(setup, 'Download for macOS'), '');
+
+  const macInstaller = 'https://example.com/MultiReader.dmg';
+  const release = links({ NEXT_PUBLIC_DESKTOP_RELEASES_URL: macInstaller });
+  assert.equal(href(release, 'Download for macOS'), macInstaller);
+  assert.match(href(release, 'Windows build instructions'), /#build-for-windows$/);
+});
+
 test('reader URL round-trips commas, percent signs, Unicode, query strings, and fragments', () => {
   const browser = browserModules();
   const session = browser.load('apps/web/utils/readerSession.ts');
@@ -882,4 +900,107 @@ test('web library loading still reports backend failures', async () => {
   browser.localStorage.setItem('token', tokenFor('a'));
   const { loadLibraryPage } = browser.load('apps/web/services/library.ts');
   await assert.rejects(loadLibraryPage(tokenFor('a'), { page: 1, limit: 24 }), /Backend offline/);
+});
+
+test('library normalizes cloud URLs without local files and sorts missing dates cleanly', async () => {
+  const cloud = [
+    { id: '1', name: 'a.pdf', url: 'local:///a.pdf', metadata: { size: '1 KB', updated: '2026-01-01', contentType: 'application/pdf' } },
+    { id: '2', name: 'bad.txt', url: 'mfr-local:///bad.txt', metadata: { size: '1 KB', updated: 'not-a-date', contentType: 'text/plain' } },
+  ];
+  const browser = browserModules({
+    getAllFiles: async () => ({ files: cloud, pagination: { totalPages: 1, currentPage: 1 } }),
+  });
+  const { loadLibraryPage } = browser.load('apps/web/services/library.ts');
+  const cloudOnly = await loadLibraryPage(tokenFor('a'), { page: 1, limit: 24 });
+  assert.equal(cloudOnly.files[0].url, 'mfr-local://localhost/a.pdf');
+
+  browser.window.electronAPI = {};
+  const local = browser.load('apps/web/utils/localLibrary.ts');
+  browser.localStorage.setItem('token', tokenFor('a'));
+  await local.saveLocalFileToLibrary({ name: 'c.txt', url: 'mfr-local:///c.txt', contentType: 'text/plain' }, false);
+  const merged = await loadLibraryPage(tokenFor('a'), { page: 1, limit: 24, sortBy: 'createdAt', order: 'desc' });
+  assert.deepEqual(plain(merged.files.map(f => f.name)), ['c.txt', 'a.pdf', 'bad.txt']);
+});
+
+test('offline file deletions and renames apply locally and replay when the backend returns', async () => {
+  let online = false;
+  const deletes = [];
+  const updates = [];
+  const api = {
+    deleteFile: async (_token, id) => { if (!online) throw new Error('Backend offline'); deletes.push(id); },
+    updateFile: async (_token, id, changes) => { if (!online) throw new Error('Backend offline'); updates.push({ id, changes }); },
+  };
+  const browser = browserModules(api, { console: { ...console, warn() {} } });
+  const token = tokenFor('a');
+  browser.localStorage.setItem('token', token);
+  const queue = browser.load('apps/web/utils/pendingFileMutations.ts');
+  const local = browser.load('apps/web/utils/localLibrary.ts');
+
+  assert.equal(await queue.syncFileDeletion(token, 'srv-delete', 'mfr-local:///delete.pdf'), false);
+  assert.equal(await queue.syncFileUpdate(token, 'srv-rename', 'mfr-local:///rename.pdf', { fileName: 'renamed.pdf' }), false);
+
+  const files = [
+    { id: 'srv-delete', name: 'delete.pdf', url: 'mfr-local:///delete.pdf' },
+    { id: 'srv-rename', name: 'rename.pdf', url: 'mfr-local:///rename.pdf' },
+  ];
+  assert.deepEqual(plain(queue.applyPendingFileChanges(files)), [
+    { id: 'srv-rename', name: 'renamed.pdf', url: 'mfr-local:///rename.pdf' },
+  ]);
+
+  // Re-saving a file cancels its queued deletion before it reaches the backend.
+  await local.saveLocalFileToLibrary({ name: 'keep.pdf', url: 'mfr-local:///keep.pdf', contentType: 'application/pdf' }, false);
+  queue.queueFileDeletion('srv-keep', 'mfr-local:///keep.pdf');
+  await local.saveLocalFileToLibrary({ name: 'keep.pdf', url: 'mfr-local:///keep.pdf', contentType: 'application/pdf' }, false);
+  assert.equal(queue.getPendingFileMutations().some(item => item.fileId === 'srv-keep'), false);
+
+  online = true;
+  await new Promise(resolve => setImmediate(resolve));
+  await queue.syncPendingFileMutations(token);
+  assert.deepEqual(plain(deletes), ['srv-delete']);
+  assert.deepEqual(plain(updates), [{ id: 'srv-rename', changes: { fileName: 'renamed.pdf' } }]);
+  assert.deepEqual(plain(queue.getPendingFileMutations()), []);
+  local.removeLocalLibraryFile('mfr-local:///keep.pdf');
+});
+
+test('file mutations the backend rejects permanently are dropped instead of retried', async () => {
+  let calls = 0;
+  let failure = () => Object.assign(new Error('Backend unavailable'), { status: 503 });
+  const browser = browserModules({
+    deleteFile: async () => { calls++; throw failure(); },
+    updateFile: async () => { calls++; throw failure(); },
+  }, { console: { ...console, warn() {} } });
+  const token = tokenFor('a');
+  browser.localStorage.setItem('token', token);
+  const queue = browser.load('apps/web/utils/pendingFileMutations.ts');
+
+  assert.equal(await queue.syncFileDeletion(token, 'srv-1', 'mfr-local:///a.pdf'), false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(queue.getPendingFileMutations().length, 1);
+
+  failure = () => Object.assign(new Error('Not found'), { status: 404 });
+  calls = 0;
+  await queue.syncPendingFileMutations(token);
+  assert.equal(calls, 1);
+  assert.deepEqual(plain(queue.getPendingFileMutations()), []);
+
+  assert.equal(await queue.syncFileDeletion(token, 'srv-2', 'mfr-local:///b.pdf'), true);
+  assert.deepEqual(plain(queue.getPendingFileMutations()), []);
+});
+
+test('desktop library applies pending offline deletions and renames', async () => {
+  const file = (id, name, url) => ({ id, name, url, metadata: { size: '1 KB', updated: '2026-01-01', contentType: 'text/plain' } });
+  const cloud = [file('srv-1', 'a.txt', 'mfr-local:///a.txt'), file('srv-2', 'b.txt', 'mfr-local:///b.txt')];
+  const browser = browserModules({
+    getAllFiles: async () => ({ files: cloud, pagination: { totalPages: 1, currentPage: 1 } }),
+  });
+  browser.window.electronAPI = {};
+  const token = tokenFor('a');
+  browser.localStorage.setItem('token', token);
+  const queue = browser.load('apps/web/utils/pendingFileMutations.ts');
+  queue.queueFileDeletion('srv-1', 'mfr-local:///a.txt');
+  queue.queueFileUpdate('srv-2', 'mfr-local:///b.txt', { fileName: 'b-renamed.txt' });
+  const { loadLibraryPage } = browser.load('apps/web/services/library.ts');
+  const result = await loadLibraryPage(token, { page: 1, limit: 24, sortBy: 'name', order: 'asc' });
+  assert.deepEqual(plain(result.files.map(item => item.name)), ['b-renamed.txt']);
+  assert.equal(result.pagination.totalPages, 1);
 });
