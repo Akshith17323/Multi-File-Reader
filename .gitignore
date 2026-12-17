@@ -85,5 +85,15 @@ Thumbs.db
 
 # Next.js generates local agent instructions during development.
 /apps/web/AGENTS.md
+
+# Personal working agreement and local working docs (never committed)
+/AGENTS.md
+/AGENTS.proposed.md
+/CLAUDE.md
+/docs/issues.md
+/docs/issues-archive.md
+/docs/upcoming-features.md
+/docs/decisions.md
+/docs/decisions-archive.md
 Multi_File_Reader_Prompt_History.docx
 Multi_File_Reader_Prompt_History.md
