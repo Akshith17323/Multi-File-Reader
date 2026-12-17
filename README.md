@@ -22,40 +22,70 @@ Each format requires a different application to read, manage, or edit, which inc
 
 ### High-Level Architecture
 
+Multi-File-Reader is **local-first**. The desktop app is the primary product: it opens PDF, EPUB, TXT, and Markdown documents straight from disk and reads them without a server, an account, or an upload. The Express backend is optional; it adds accounts, a synced library, and cross-device bookmarks, and the desktop app keeps working when it is unreachable.
+
+```
+Desktop app (Electron)
+├── main process   native file dialogs, mfr-local:// document protocol, IPC
+├── preload        limited window.electronAPI bridge
+└── renderer       the Next.js web app, bundled and served on 127.0.0.1:17767
+    ├── local library .... localStorage, scoped per account
+    ├── reading progress . localStorage, synced to the API when signed in
+    └── api-request IPC .. backend calls made from the main process
+
+Web app (browser)
+├── files from disk .... IndexedDB, plus blob URLs rebuilt each page load
+└── fetch .............. backend calls made directly
+
+Both talk to the optional Express API (JWT auth, Google sign-in, library
+metadata, bookmarks) which stores its rows in PostgreSQL.
+```
+
 ### Stack Breakdown  
-- **Frontend:** Next.js (React-based) with TailwindCSS  
-- **Backend:** Node.js + Express  
-- **Database:** PostgreSQL (via NeonTech)  
-- **Authentication:** JWT-based login & signup  
+- **Desktop:** Electron 44 wrapping the same Next.js interface, with native file access through a custom `mfr-local://` protocol  
+- **Frontend:** Next.js 16 (React 19) with TailwindCSS v4  
+- **Backend (optional):** Node.js + Express 5  
+- **Database:** PostgreSQL (via Prisma), hosted on Neon  
+- **Authentication:** JWT-based login & signup, plus Google sign-in  
+- **Document storage:** none — documents are read from wherever they already are  
 - **Hosting:**  
-  - Frontend → Vercel  
+  - Web companion → Vercel  
   - Backend → Vercel  
   - Database → Neon.Tech  
+  - Desktop → build from source (see [Build the desktop application](#build-the-desktop-application))
 
 ---
 
 ## Key Features
 
+### Local-first reading
+- Open local files in the desktop app without uploading
+- Read PDF, EPUB, TXT, and Markdown files in the integrated readers
+- Browser-local reading: pick a file in the web app and it stays in the browser (IndexedDB), never uploaded
+- Multiple reader tabs, each with its own reading position and view preferences
+
 ### Authentication & Authorization
 - User registration & login  
-- Role-based access control (Admin/User)  
-- JWT-secured session handling  
+- JWT-secured session handling, and optional Google sign-in  
+- Accounts are optional: local reading works signed out, and no hosting service holds copies of your documents
 
 ### File Management (CRUD)
-- Open local files in the desktop app without uploading
+- Open local files and whole folders (desktop) without uploading
 - Read files within integrated readers  
-- Update or modify file metadata  
-- Delete files  
+- Rename or relink a document when it moves on disk  
+- Remove a document from the library — this never deletes the file on disk
 
 ### User Interface Features
-- Homepage, Profile, Files page, Auth pages  
+- Homepage, Files page, Add files page, Bookmarks page, Auth pages  
 - Integrated **pagination** for long documents  
 - **Search** for specific files  
-- **Sort** files by type or alphabetical order  
+- **Sort** files by name or date  
 - **Filter** files by type (PDF, EPUB, TXT, etc.)  
+- In-document search, themes, and single-page / two-page / continuous layouts
 
 ### Hosting
-- Fully deployed frontend and backend on Vercel  
+- The web companion and backend are deployed on Vercel  
+- The desktop app runs entirely on the local machine
 
 ---
 
@@ -63,24 +93,33 @@ Each format requires a different application to read, manage, or edit, which inc
 
 | Layer | Technologies |
 |-------|--------------|
-| **Frontend** | Next.js, TypeScript, TailwindCSS |
+| **Desktop** | Electron |
+| **Frontend** | Next.js, React, TypeScript, TailwindCSS |
 | **Backend** | Node.js, Express.js |
-| **Database** | PostgreSQL |
-| **Authentication** | JWT / OAuth |
-| **Hosting** | Vercel |
+| **Database** | PostgreSQL (Prisma) |
+| **Authentication** | JWT / Google Sign-In |
+| **Hosting** | Vercel (web + backend), local install (desktop) |
 
 ---
 
 ## API Overview
 
+All routes below are served by the optional backend in `apps/server`. Local reading needs none of them.
+
 | Endpoint | Method | Description | Access |
 |---------|--------|-------------|--------|
 | `/api/auth/signup` | POST | Register new user | Public |
 | `/api/auth/login` | POST | Authenticate user | Public |
-| `/files` | GET | List the user’s file metadata | Authenticated |
-| `/api/files/user_id` | PUT | Update a file | Authenticated |
-| `/api/files/user_id` | DELETE | Delete a file | Authenticated |
-| `/api/file_type_reader` | GET | Render a file in correct reader | Authenticated |
+| `/api/auth/google` | POST | Verify a Google sign-in token | Public |
+| `/api/auth/logout` | POST | Clear the session cookie | Public |
+| `/files` | GET | List the user’s library (search, filter, sort, paginate) | Authenticated |
+| `/files/:id` | PATCH | Rename a file or relink its local path | Authenticated |
+| `/files/:filename` | DELETE | Remove a file entry from the library | Authenticated |
+| `/files/local` | POST | Register a local document’s metadata | Authenticated |
+| `/api/bookmarks/all` | GET | List the user’s bookmarks | Authenticated |
+| `/api/bookmarks` | GET, POST, DELETE | Read, save, or delete a bookmark | Authenticated |
+
+There is no upload endpoint and no document streaming endpoint: documents are read from disk by the desktop app, or from browser storage in the web app, and never pass through the server.
 
 ---
 
@@ -100,7 +139,7 @@ Measured with the same PDF, EPUB, and TXT files open simultaneously (`top -l 1 -
 
 ## Planned features
 
-**Google Drive import — coming soon.** The UI shows a disabled preview of this feature; it does not authorize or read Drive files yet. The branch workflow and step-by-step local-first/Google Drive refactor plan are kept locally in `docs/DEVELOPMENT_PLAN.md`, which is excluded from Git.
+**Google Drive import — coming soon.** The UI shows a disabled preview of this feature; it does not authorize or read Drive files yet. The step-by-step local-first/Google Drive refactor plan lives in `docs/DEVELOPMENT_PLAN.md`.
 
 **Browser-local reading is available now.** Open PDF, EPUB, TXT, and Markdown files in the browser without uploading them to a server.
 
@@ -108,13 +147,20 @@ Measured with the same PDF, EPUB, and TXT files open simultaneously (`top -l 1 -
 - AI-powered text summarization for files  
 - Notes & bookmarking inside readers  
 - Sharing & collaboration features  
-- Support for audio/HTML/Markdown formats  
+- Markdown in the desktop file dialogs (Markdown already reads in the browser; the Electron **Open local files** / **Open folder** pickers still list only PDF, EPUB, and TXT)
+- Support for audio and HTML formats  
 
 ---
 
 ## Installation & Setup
 
-Install dependencies from the repository root with `npm install`, configure the web and backend environment variables, and run `npm run dev` for the web app.
+Install dependencies from the repository root with `npm install` (npm workspaces share the root lockfile). Then pick a mode:
+
+**Read local files (no backend, no account).** Build and open the desktop app — see [Build the desktop application](#build-the-desktop-application) — then use **Open local files** or **Open folder** on the Add files page. Nothing else needs to be configured, and the app keeps working offline.
+
+**Develop with the web app.** Copy `apps/web/.env.example` to `apps/web/.env.local`. Run `npm run web` for the web app alone, or `npm run dev` to start the backend and web app together. The web companion can open files from this computer without a backend; signing in and syncing a library needs one.
+
+**Run the optional backend.** Copy `apps/server/.env.example` to `apps/server/.env` and fill in `DATABASE_URL` and `JWT_SECRET`. `JWT_SECRET` is mandatory — the server refuses to start without it or with the old `Rover` default. Add `GOOGLE_CLIENT_ID` (plus `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in the web app) only if you want Google sign-in. No storage credentials are needed: the backend has no upload or document-streaming feature.
 
 Run `npm run electron` to start the backend, frontend, and desktop app together. The launcher reuses healthy servers already running on the configured ports and starts missing servers. It reports an unhealthy server or an existing project server on a different port instead of starting a duplicate. Quitting Electron stops only servers started by that launcher. Use `npm run start:electron` to open only the desktop window. Electron waits for the frontend during startup and displays a Retry button if it cannot connect.
 
@@ -126,13 +172,12 @@ ELECTRON_BACKEND_URL=https://your-backend.example \
 npm run start:electron
 ```
 
-Set `NEXT_PUBLIC_BACKEND_URL` for browser builds. Electron also uses it as a fallback when `ELECTRON_BACKEND_URL` is unset. These variables must be exported to the desktop process; Next.js's `.env.local` does not configure Electron automatically. The desktop window loads the configured web app, so that server must remain available.
+Set `NEXT_PUBLIC_BACKEND_URL` for browser builds. Electron also uses it as a fallback when `ELECTRON_BACKEND_URL` is unset. These variables must be exported to the desktop process; Next.js's `.env.local` does not configure Electron automatically. The desktop window loads the configured web app, so that server must remain available when you point Electron at one.
 
 For local Electron development, copy `apps/electron/.env.local.example` to
 `apps/electron/.env.local`. For a packaged build, copy
 `apps/electron/.env.production.example` to `apps/electron/.env.production`.
-The production Electron file only contains the public backend URL; database,
-JWT, and storage credentials must remain in the server deployment.
+That file holds a single public value, the backend URL the packaged app talks to. Database, JWT, and OAuth secrets belong in the server deployment and must never be added there.
 
 ## Build the desktop application
 
@@ -178,9 +223,9 @@ Hosted cloud uploads have been retired to remove the extra upload step and avoid
 
 Google Drive import is planned so users can read documents where they already keep them, without copying them to application-owned storage. It is not implemented yet.
 
-The hosted upload endpoint, browser upload form, and native upload actions have been removed. `/add` is the **Add files** page for local files and folders, and `/fileupload` redirects to it so existing links keep working. Legacy GCS read/delete support remains; removing the upload feature does not delete storage objects or saved bookmarks.
+The hosted upload endpoint, browser upload form, native upload actions, Google Cloud Storage client, and document streaming proxy have all been removed. `/add` is the **Add files** page for local files and folders, and `/fileupload` redirects to it so existing links keep working. Removing these features did not delete storage objects or saved bookmarks; a document whose URL is no longer local shows a "hosted cloud document unavailable" notice instead of a dead reader.
 
-`NEXT_PUBLIC_CLOUD_STORAGE_ENABLED` only controls legacy hosted-document reads. It cannot re-enable uploads or activate the upcoming Drive import.
+`NEXT_PUBLIC_CLOUD_STORAGE_ENABLED` is no longer read by application code. Hosted-document checks are now driven by the document's URL, so the old flag cannot re-enable uploads or activate the upcoming Drive import.
 
 Cloud features use `https://multi-file-reader-server.vercel.app` by default. To package the app for another backend, set its public address during the build:
 
@@ -188,4 +233,4 @@ Cloud features use `https://multi-file-reader-server.vercel.app` by default. To 
 ELECTRON_BACKEND_URL=https://your-backend.example npm run build
 ```
 
-The backend service and its database/storage credentials are not bundled.
+The backend service and its database credentials are not bundled.
