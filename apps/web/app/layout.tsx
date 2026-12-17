@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import "react-toastify/dist/ReactToastify.css";
-import { ToastContainer } from "react-toastify";
 import Navbar from "../components/Navbar";
 import DesktopTitlebar from "../components/DesktopTitlebar";
+import BookmarkSync from "../components/BookmarkSync";
+import { DriveImportBanner } from "../components/DriveImportNotice";
 import { GoogleOAuthProvider } from "@react-oauth/google";
 
 const geistSans = Geist({
@@ -21,7 +21,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Multi File Reader",
-  description: "Read and manage your books and documents in one place.",
+  description: "PDFs, EPUBs, and text files in one window. No more window scavenger hunt.",
 };
 
 export default function RootLayout({
@@ -33,21 +33,11 @@ export default function RootLayout({
 
   const content = (
     <>
+      <BookmarkSync />
       <DesktopTitlebar />
       <Navbar />
+      <DriveImportBanner />
       {children}
-      <ToastContainer
-        position="bottom-right"
-        autoClose={5000}
-        hideProgressBar={false}
-        newestOnTop={false}
-        closeOnClick
-        rtl={false}
-        pauseOnFocusLoss
-        draggable
-        pauseOnHover
-        theme="light"
-      />
     </>
   );
 

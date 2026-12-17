@@ -1,10 +1,10 @@
 "use client";
 import React, { useState } from "react";
-import { Eye, EyeClosed, Loader2, AlertCircle } from "lucide-react";
-import { toast } from 'react-toastify';
+import { Eye, EyeClosed, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthLayout from "@/components/ui/AuthLayout";
+import InlineNotice from "@/components/ui/InlineNotice";
 import { setAuthSession } from "@/utils/authSession";
 import { apiClient } from "@/services/apiClient";
 import { useGoogleLogin } from '@react-oauth/google';
@@ -76,18 +76,19 @@ function GoogleLoginButton({
 
   if (!hasClientId) {
     return (
-      <div className="flex justify-center">
+      <div className="space-y-3">
         <button
           type="button"
-          onClick={() => toast.warn("Google sign-in is currently unavailable. Please sign in with your email.")}
-          disabled={isLoading}
+          disabled
+          aria-describedby="google-login-unavailable"
           className="mfr-button-secondary w-full group"
           title="Sign in with Google"
           aria-label="Sign in with Google"
         >
           <GoogleIcon className="w-5 h-5" />
-        <span>Continue with Google</span>
+          <span>Continue with Google</span>
         </button>
+        <InlineNotice id="google-login-unavailable" tone="warning">Google sign-in is currently unavailable. Please sign in with your email.</InlineNotice>
       </div>
     );
   }
@@ -116,8 +117,6 @@ function Loginpage() {
     try {
       const data = await apiClient.login({ email: email.trim().toLowerCase(), password });
 
-      toast.success(`Welcome back, ${data.user}!`);
-
       setAuthSession(data);
 
       router.push("/files");
@@ -129,7 +128,6 @@ function Loginpage() {
     } catch (err: unknown) {
       const error = err as Error;
       setError(error.message || "Something went wrong. Please try again.");
-      toast.error(error.message || "Login failed");
     } finally {
       setIsLoading(false);
     }
@@ -141,34 +139,28 @@ function Loginpage() {
     try {
       const data = await apiClient.googleLogin(credentialResponse.access_token || credentialResponse.credential);
 
-      toast.success(`Welcome, ${data.user}!`);
-
       setAuthSession(data);
 
       router.push("/files");
     } catch (err: unknown) {
       const error = err as Error;
       setError(error.message || "Google Login failed. Please try again.");
-      toast.error(error.message || "Google Login failed");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <AuthLayout title="Welcome back" description="Sign in to continue to your books and documents.">
+    <AuthLayout title="Sign in" description="The bookmarks can come along. Sign in to sync them across devices.">
       {/* Error Alert */}
       {error && (
-        <div className="mb-4 p-3 bg-foreground/10 border border-foreground/40 rounded-xl flex items-start gap-2.5 text-xs">
-          <AlertCircle className="text-foreground shrink-0 mt-0.5" size={16} />
-          <p className="text-foreground font-medium">{error}</p>
-        </div>
+        <InlineNotice tone="error" className="mb-4" onDismiss={() => setError("")}>{error}</InlineNotice>
       )}
 
       <form onSubmit={handleLogin} className="space-y-4">
         {/* Email Field */}
         <div>
-          <label htmlFor="email" className="block text-xs font-semibold text-foreground mb-1">
+          <label htmlFor="email" className="block text-xs font-medium text-foreground mb-1">
             Email
           </label>
           <input
@@ -185,7 +177,7 @@ function Loginpage() {
 
         {/* Password Field */}
         <div>
-          <label htmlFor="password" className="block text-xs font-semibold text-foreground mb-1">
+          <label htmlFor="password" className="block text-xs font-medium text-foreground mb-1">
             Password
           </label>
           <div className="relative">
@@ -204,9 +196,9 @@ function Loginpage() {
               aria-label={showPassword ? "Hide password" : "Show password"}
               onClick={() => setShowPassword(!showPassword)}
               disabled={isLoading}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-all duration-200 disabled:opacity-50"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
             >
-              {showPassword ? <EyeClosed size={16} /> : <Eye size={16} />}
+              {showPassword ? <EyeClosed size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
             </button>
           </div>
         </div>
@@ -215,16 +207,15 @@ function Loginpage() {
         <button
           type="submit"
           disabled={isLoading}
-          className="mfr-button-primary w-full group overflow-hidden"
+          className="mfr-button-primary w-full"
         >
-          <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
           {isLoading ? (
             <>
-              <Loader2 className="animate-spin" size={16} />
-              <span>Logging in...</span>
+              <Loader2 className="animate-spin" size={16} strokeWidth={1.5} />
+              <span>Signing in…</span>
             </>
           ) : (
-            "Login"
+            "Log in"
           )}
         </button>
       </form>
@@ -232,7 +223,7 @@ function Loginpage() {
       {/* Divider */}
       <div className="my-3.5 flex items-center gap-3">
         <div className="flex-1 h-px bg-border-subtle"></div>
-        <span className="text-foreground-muted text-[11px] font-semibold">OR</span>
+        <span className="text-foreground-subtle text-xs font-medium">or</span>
         <div className="flex-1 h-px bg-border-subtle"></div>
       </div>
 
@@ -241,10 +232,7 @@ function Loginpage() {
         <GoogleLoginButton
           isLoading={isLoading}
           onSuccess={handleGoogleSuccess}
-          onError={() => {
-            setError("Google Login Failed");
-            toast.error("Google Login Failed");
-          }}
+          onError={() => setError("Google sign-in failed. Please try again.")}
         />
       </div>
 
@@ -254,9 +242,9 @@ function Loginpage() {
           Don&apos;t have an account?{" "}
           <Link
             href="/auth/signup"
-            className="text-primary hover:text-primary-hover font-bold transition-all duration-200"
+            className="text-primary hover:text-primary-hover font-medium transition-colors"
           >
-            Sign up
+            Create account
           </Link>
         </p>
       </div>

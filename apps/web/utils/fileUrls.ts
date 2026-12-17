@@ -1,3 +1,5 @@
+import { browserObjectUrl, isBrowserFileUrl } from "@/services/browserFiles";
+
 export function normalizeFileUrl(url: string): string {
   const localUrl = (filePath: string) => {
     const normalized = /^[a-zA-Z]:[\\/]/.test(filePath) || filePath.startsWith('\\\\') ? filePath.replace(/\\/g, '/') : filePath;
@@ -19,17 +21,21 @@ export function normalizeFileUrl(url: string): string {
 }
 
 export function isLocalFileUrl(url: string): boolean {
-  return /^(mfr-local|local|file):\/\//.test(url) || url.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(url) || url.startsWith('\\\\');
+  return isBrowserFileUrl(url) || /^(mfr-local|local|file):\/\//.test(url) || url.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(url) || url.startsWith('\\\\');
+}
+
+export function isLegacyCloudUrl(url: string): boolean {
+  return Boolean(url) && !isLocalFileUrl(url) && !/^(drive|blob|data):/.test(url);
 }
 
 export function getDocumentUrl(url: string): string {
   const normalized = normalizeFileUrl(url);
+  // Browser files are opened from IndexedDB; the blob URL exists only for this page load.
+  if (isBrowserFileUrl(normalized)) return browserObjectUrl(normalized) ?? normalized;
   // Preserve saved URL identities while avoiding Chromium lowercasing legacy
   // first path segments (for example /Users) as if they were hostnames.
   if (normalized.startsWith("mfr-local:///")) return `mfr-local://localhost${normalized.slice(12)}`;
-  if (/^(mfr-local|blob|data):/.test(normalized)) return normalized;
-  const backendUrl = (typeof window !== "undefined" && window.electronAPI?.backendUrl) || process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:2007";
-  return `${backendUrl.replace(/\/$/, "")}/proxy?url=${encodeURIComponent(normalized)}`;
+  return normalized;
 }
 
 export function getFileName(url: string): string {

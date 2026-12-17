@@ -33,8 +33,8 @@ model File {
   fileName     String
 
   // Storage Location Information
-  source       String     @default("CLOUD") // "CLOUD", "LOCAL", "GOOGLE_DRIVE", "ONEDRIVE"
-  fileUrl      String?    // For Cloud (GCS/S3) files
+  source       String     @default("LOCAL") // "LOCAL", "GOOGLE_DRIVE", "ONEDRIVE"
+  fileUrl      String?    // mfr-local:// path for local files, drive:// reference for Drive files
   localId      String?    // For Local browser files
   driveId      String?    // For Google Drive / OneDrive files
 

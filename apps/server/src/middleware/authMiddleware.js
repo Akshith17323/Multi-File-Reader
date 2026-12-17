@@ -1,7 +1,10 @@
 require('dotenv').config();
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'Rover';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET === 'Rover') {
+    throw new Error("JWT_SECRET environment variable is missing or set to insecure default ('Rover')");
+}
 
 async function middleware(req, res, next) {
     try {

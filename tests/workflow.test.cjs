@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
 const ts = require('typescript');
 
 const root = path.resolve(__dirname, '..');
@@ -14,8 +16,8 @@ const storage = () => {
 };
 
 function browserModules(api = {}, extra = {}) {
-  const localStorage = storage();
-  const sessionStorage = storage();
+  const localStorage = extra.localStorage || storage();
+  const sessionStorage = extra.sessionStorage || storage();
   const timers = new Map();
   let timerId = 0;
   const window = { location: { pathname: '/files', assign: () => {} }, dispatchEvent: () => {} };
@@ -25,12 +27,14 @@ function browserModules(api = {}, extra = {}) {
     if (cache.has(filename)) return cache.get(filename).exports;
     const module = { exports: {} };
     cache.set(filename, module);
-    const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+    const source = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText;
     const requireMock = specifier => {
       if (specifier === '@/services/apiClient') return { apiClient: api };
-      if (specifier === '../hooks/useEnvironment' || specifier === '@/hooks/useEnvironment') return { isElectron: () => Boolean(window.electronAPI) };
+      if (specifier === '../hooks/useEnvironment' || specifier === '@/hooks/useEnvironment') return { isElectron: () => Boolean(window.electronAPI), useEnvironment: () => ({ isElectron: Boolean(window.electronAPI) }) };
+      if (specifier === 'next/navigation') return { usePathname: () => window.location.pathname, useRouter: () => ({ push() {}, replace() {} }) };
+      if (!specifier.startsWith('@/') && !specifier.startsWith('.')) return require(specifier);
       let destination = specifier.startsWith('@/') ? path.join(root, 'apps/web', specifier.slice(2)) : path.resolve(path.dirname(filename), specifier);
-      if (!destination.endsWith('.ts')) destination += '.ts';
+      if (!path.extname(destination)) destination += fs.existsSync(`${destination}.ts`) ? '.ts' : '.tsx';
       return load(destination);
     };
     vm.runInNewContext(source, { module, exports: module.exports, require: requireMock, localStorage, sessionStorage, window, console, URLSearchParams, URL, atob, Event, AbortSignal, FormData, Blob, process: { env: {} },
@@ -46,7 +50,16 @@ function browserModules(api = {}, extra = {}) {
 function serverModule(relative, mocks = {}) {
   const filename = path.join(root, relative);
   const module = { exports: {} };
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, require: name => name === 'dotenv' ? { config() {} } : name in mocks ? mocks[name] : require(require.resolve(name, { paths: [path.dirname(filename)] })), console: { log() {}, warn() {}, error() {} }, process, Buffer, URL, AbortSignal, ...mocks.globals }, { filename });
+  const mockEnv = (mocks.globals && mocks.globals.process && mocks.globals.process.env) || {};
+  const customProcess = {
+    ...process,
+    env: {
+      JWT_SECRET: 'workflow-test-jwt-secret-placeholder',
+      ...process.env,
+      ...mockEnv,
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { module, exports: module.exports, require: name => name === 'dotenv' ? { config() {} } : name in mocks ? mocks[name] : require(require.resolve(name, { paths: [path.dirname(filename)] })), console: { log() {}, warn() {}, error() {} }, process: customProcess, Buffer, URL, AbortSignal, ...mocks.globals }, { filename });
   return module.exports;
 }
 
@@ -55,6 +68,66 @@ function response() {
 }
 const authenticated = (extra = {}) => ({ user: { userId: 'user-a' }, body: {}, query: {}, params: {}, ...extra });
 const tokenFor = id => `header.${Buffer.from(JSON.stringify({ userId: id })).toString('base64url')}.signature`;
+
+test('Drive import announcement replaces the upload pause regardless of legacy storage availability', () => {
+  for (const enabled of [false, true]) {
+    const browser = browserModules({}, { process: { env: { NEXT_PUBLIC_CLOUD_STORAGE_ENABLED: String(enabled) } } });
+    const { DriveImportBanner, default: DriveImportNotice } = browser.load('apps/web/components/DriveImportNotice.tsx');
+    const render = component => renderToStaticMarkup(createElement(component));
+    const banner = render(DriveImportBanner);
+    assert.match(banner, /Google Drive import — coming soon/);
+    assert.match(banner, /Hosted cloud uploads have been retired/);
+    assert.match(banner, /role="status"/);
+    assert.doesNotMatch(banner, /November 30|temporarily unavailable|currently paused/);
+
+    for (const pathname of ['/add', '/reader', '/reader/document']) {
+      browser.window.location.pathname = pathname;
+      assert.equal(render(DriveImportBanner), '');
+      assert.match(render(DriveImportNotice), /Google Drive import — coming soon/);
+    }
+    browser.window.electronAPI = {};
+    const desktopNotice = render(DriveImportNotice);
+    assert.match(desktopNotice, /Open local files/);
+  }
+});
+
+test('add-files UI has only local opening and a disabled upcoming Drive import', () => {
+  for (const desktop of [false, true]) {
+    for (const enabled of [false, true]) {
+      const browser = browserModules({}, { process: { env: { NEXT_PUBLIC_CLOUD_STORAGE_ENABLED: String(enabled) } } });
+      if (desktop) browser.window.electronAPI = {};
+      const AddFiles = browser.load('apps/web/app/add/page.tsx').default;
+      const markup = renderToStaticMarkup(createElement(AddFiles));
+      const buttons = markup.match(/<button\b[\s\S]*?<\/button>/g) || [];
+      const driveButton = buttons.find(button => button.includes('Import from Google Drive'));
+      assert.ok(driveButton);
+      assert.match(driveButton, /disabled=""/);
+      assert.match(driveButton, /aria-describedby="drive-import-notice"/);
+      assert.match(driveButton, /coming soon/);
+      assert.equal(buttons.some(button => button.includes('Open local files')), desktop);
+      assert.equal(buttons.some(button => button.includes('Open folder')), desktop);
+      assert.doesNotMatch(markup, /<form\b|type="file"|Upload to cloud|Cloud unavailable|November 30/);
+    }
+  }
+});
+
+test('homepage offers desktop build instructions and only advertises configured installers', () => {
+  const links = env => {
+    const Home = browserModules({}, { process: { env } }).load('apps/web/app/page.tsx').default;
+    return renderToStaticMarkup(createElement(Home)).match(/<a\b[\s\S]*?<\/a>/g);
+  };
+  const href = (anchors, label) => anchors.find(link => link.includes(label))?.match(/href="([^"]+)"/)?.[1] || '';
+  const setup = links({});
+  assert.equal(href(setup, 'Desktop setup'), '#desktop');
+  assert.match(href(setup, 'macOS build instructions'), /#build-for-macos$/);
+  assert.match(href(setup, 'Windows build instructions'), /#build-for-windows$/);
+  assert.equal(href(setup, 'Download for macOS'), '');
+
+  const macInstaller = 'https://example.com/MultiReader.dmg';
+  const release = links({ NEXT_PUBLIC_DESKTOP_RELEASES_URL: macInstaller });
+  assert.equal(href(release, 'Download for macOS'), macInstaller);
+  assert.match(href(release, 'Windows build instructions'), /#build-for-windows$/);
+});
 
 test('reader URL round-trips commas, percent signs, Unicode, query strings, and fragments', () => {
   const browser = browserModules();
@@ -145,6 +218,121 @@ test('rapid bookmark saves coalesce and deletion cancels pending writes', async 
   assert.equal(bookmarks.getLocalBookmark('x'), null);
 });
 
+test('bookmark deletion completes locally while cloud cleanup is stalled or offline', async () => {
+  let fail;
+  const browser = browserModules({ deleteBookmark: () => new Promise((_, reject) => { fail = reject; }) }, { console: { ...console, warn() {} } });
+  const token = tokenFor('a');
+  const url = 'mfr-local://localhost/books/a.txt';
+  browser.localStorage.setItem('token', token);
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  bookmarks.saveLocalBookmark({ fileUrl: url, progress: 70 });
+  const oldLocal = bookmarks.getLocalBookmarksMap();
+  let settled = false, failure;
+  const deletion = bookmarks.deleteBookmarkUnified(token, url).then(() => { settled = true; }, error => { failure = error; });
+  await new Promise(resolve => setImmediate(resolve));
+  const immediate = { settled, bookmark: bookmarks.getLocalBookmark(url) };
+  fail(new Error('Backend offline'));
+  await deletion;
+  await browser.flush();
+  assert.equal(immediate.settled, true);
+  assert.equal(immediate.bookmark, null);
+  assert.equal(failure, undefined);
+  assert.deepEqual(plain(bookmarks.mergeBookmarks(Object.values(oldLocal), oldLocal)), []);
+});
+
+test('offline bookmark deletions survive reload and retry without reviving deleted progress', async () => {
+  const browser = browserModules({ deleteBookmark: async () => { throw new Error('Backend offline'); } }, { console: { ...console, warn() {} } });
+  const token = tokenFor('a');
+  const url = 'mfr-local://localhost/books/a.txt';
+  browser.localStorage.setItem('token', token);
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  const oldBookmark = { fileUrl: url, progress: 70, lastRead: '2020-01-01' };
+  bookmarks.saveLocalBookmark(oldBookmark);
+  await bookmarks.deleteBookmarkUnified(token, url);
+  await browser.flush();
+  const deletes = [];
+  const restarted = browserModules({ deleteBookmark: async (token, url) => deletes.push({ token, url }) }, { localStorage: browser.localStorage });
+  const restored = restarted.load('apps/web/utils/localBookmarks.ts');
+  assert.deepEqual(plain(restored.mergeBookmarks([oldBookmark], restored.getLocalBookmarksMap())), []);
+  await restored.syncBookmarkDeletions(token);
+  await restored.syncBookmarkDeletions(token);
+  assert.deepEqual(deletes, [{ token, url }]);
+  assert.equal(restored.getLocalBookmark(url), null);
+  assert.deepEqual(plain(restored.mergeBookmarks([oldBookmark], {})), []);
+  restored.saveLocalBookmark({ fileUrl: url, progress: 5 });
+  assert.equal(restored.mergeBookmarks([oldBookmark], restored.getLocalBookmarksMap())[0].progress, 5);
+});
+
+test('bookmark deletion follows in-flight saves and precedes progress from reopening the document', async () => {
+  let finish;
+  const calls = [];
+  const browser = browserModules({
+    upsertBookmark: async (_token, data) => {
+      calls.push({ operation: 'save', ...plain(data) });
+      if (calls.length === 1) await new Promise(resolve => { finish = resolve; });
+    },
+    deleteBookmark: async () => calls.push({ operation: 'delete' }),
+  });
+  browser.localStorage.setItem('token', 'token');
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  await bookmarks.saveBookmarkUnified('token', { fileUrl: 'x', progress: 20, cfi: 'old-position' });
+  await browser.flush();
+  await bookmarks.saveBookmarkUnified('token', { fileUrl: 'x', progress: 30 });
+  const deletion = bookmarks.deleteBookmarkUnified('token', 'x');
+  await bookmarks.saveBookmarkUnified('token', { fileUrl: 'x', progress: 5 });
+  await browser.flush();
+  assert.equal(calls.length, 1);
+  finish();
+  await deletion;
+  await browser.flush();
+  assert.deepEqual(calls.map(call => call.operation === 'save' ? call.progress : call.operation), [20, 'delete', 5]);
+  assert.equal(calls[2].cfi, undefined);
+  assert.equal(bookmarks.getLocalBookmark('x').progress, 5);
+});
+
+test('a late bookmark read cannot restore progress after deletion has synced', async () => {
+  let finish;
+  const writes = [];
+  const browser = browserModules({ getBookmark: () => new Promise(resolve => { finish = resolve; }), deleteBookmark: async () => {}, upsertBookmark: async (_token, data) => writes.push(data) });
+  browser.localStorage.setItem('token', 'token');
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  bookmarks.saveLocalBookmark({ fileUrl: 'x', progress: 70 });
+  const reading = bookmarks.getBookmarkUnified('token', 'x');
+  await bookmarks.deleteBookmarkUnified('token', 'x');
+  await bookmarks.syncBookmarkDeletions('token');
+  finish({ fileUrl: 'x', progress: 70, lastRead: new Date().toISOString() });
+  assert.equal(await reading, null);
+  assert.equal(bookmarks.getLocalBookmark('x'), null);
+  await bookmarks.flushBookmarkSync('token', 'x');
+  assert.equal(bookmarks.getLocalBookmark('x'), null);
+  assert.deepEqual(writes, []);
+});
+
+test('bookmark deletion retries stay scoped to the account that requested them', async () => {
+  const deletes = [];
+  let offline = true;
+  const browser = browserModules({ deleteBookmark: async (token, url) => {
+    if (offline) throw new Error('Backend offline');
+    deletes.push({ token, url });
+  } }, { console: { ...console, warn() {} } });
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  browser.localStorage.setItem('token', tokenFor('a'));
+  bookmarks.saveLocalBookmark({ fileUrl: 'x', progress: 70 });
+  await bookmarks.deleteBookmarkUnified(tokenFor('a'), 'x');
+  await browser.flush();
+  browser.localStorage.setItem('token', tokenFor('b'));
+  bookmarks.saveLocalBookmark({ fileUrl: 'x', progress: 10 });
+  offline = false;
+  await bookmarks.syncBookmarkDeletions(tokenFor('a'));
+  await bookmarks.syncBookmarkDeletions(tokenFor('b'));
+  assert.deepEqual(deletes, []);
+  assert.equal(bookmarks.getLocalBookmark('x').progress, 10);
+  browser.localStorage.setItem('token', tokenFor('a'));
+  await bookmarks.syncBookmarkDeletions(tokenFor('a'));
+  assert.deepEqual(deletes, [{ token: tokenFor('a'), url: 'x' }]);
+  assert.equal(bookmarks.getLocalBookmark('x'), null);
+});
+
 test('auth session rejects missing tokens and clears reader tabs on sign-out', () => {
   const browser = browserModules();
   const auth = browser.load('apps/web/utils/authSession.ts');
@@ -157,39 +345,79 @@ test('auth session rejects missing tokens and clears reader tabs on sign-out', (
 });
 
 test('expired authenticated API requests clear the session and redirect to login', async () => {
-  const browser = browserModules({}, { fetch: async () => ({ ok: false, status: 401, json: async () => ({ message: 'Expired' }) }) });
-  browser.localStorage.setItem('token', 'expired');
-  let destination;
-  browser.window.location.assign = url => { destination = url; };
+  for (const desktop of [false, true]) {
+    for (const header of ['Authorization', 'authorization']) {
+      const browser = browserModules({}, { fetch: async () => ({ ok: false, status: 401, json: async () => ({ message: 'Expired' }) }) });
+      if (desktop) browser.window.electronAPI = { invoke: async () => ({ ok: false, status: 401, error: 'Expired' }) };
+      browser.localStorage.setItem('token', 'expired');
+      let destination;
+      browser.window.location.assign = url => { destination = url; };
+      const { ApiAdapter } = browser.load('apps/web/services/apiClient.ts');
+      await assert.rejects(ApiAdapter.fetch('/files', { headers: { [header]: 'Bearer expired' } }), /Expired/);
+      assert.equal(destination, '/auth/login');
+      assert.equal(browser.localStorage.getItem('token'), null);
+    }
+  }
+});
+
+test('unauthenticated API failures leave the current session intact', async () => {
+  const browser = browserModules({}, { fetch: async () => ({ ok: false, status: 401, json: async () => ({ message: 'Invalid credentials' }) }) });
+  browser.load('apps/web/utils/authSession.ts').setAuthSession({ token: tokenFor('a'), user: 'Alice' });
   const { ApiAdapter } = browser.load('apps/web/services/apiClient.ts');
-  await assert.rejects(ApiAdapter.fetch('/files', { headers: { Authorization: 'Bearer expired' } }), /Expired/);
-  assert.equal(destination, '/auth/login');
-  assert.equal(browser.localStorage.getItem('token'), null);
+  browser.window.location.assign = () => assert.fail('Anonymous failures must not redirect');
+  await assert.rejects(ApiAdapter.fetch('/api/auth/login', { method: 'POST' }), /Invalid credentials/);
+  assert.equal(browser.localStorage.getItem('token'), tokenFor('a'));
+  assert.equal(browser.localStorage.getItem('user'), 'Alice');
 });
 
-test('upload stays below 100 percent until server response and rejects a missing URL', async () => {
-  let xhr;
-  class FakeXHR { constructor() { xhr = this; this.upload = {}; } open() {} setRequestHeader() {} send() {} }
-  const browser = browserModules({}, { XMLHttpRequest: FakeXHR });
-  const { FileAdapter } = browser.load('apps/web/services/fileAdapter.ts');
-  const progress = [];
-  const promise = FileAdapter.uploadFile(new File(['sample'], 'a.txt', { type: 'text/plain' }), 'token', '/upload', p => progress.push(p));
-  xhr.upload.onprogress({ lengthComputable: true, loaded: 10, total: 10 });
-  assert.deepEqual(progress, [95]);
-  xhr.status = 200; xhr.responseText = '{}'; xhr.onload();
-  await assert.rejects(promise, /no document URL/);
-});
+for (const desktop of [false, true]) {
+  test(`late ${desktop ? 'desktop' : 'web'} API failures preserve a newly signed-in account`, async () => {
+    let finish;
+    const response = new Promise(resolve => { finish = resolve; });
+    const browser = browserModules({}, { fetch: () => response });
+    if (desktop) browser.window.electronAPI = { invoke: () => response };
+    const auth = browser.load('apps/web/utils/authSession.ts');
+    const { ApiAdapter } = browser.load('apps/web/services/apiClient.ts');
+    auth.setAuthSession({ token: tokenFor('a'), user: 'Alice' });
+    const request = ApiAdapter.fetch('/files', { headers: { Authorization: `Bearer ${tokenFor('a')}` } });
+    const rejected = assert.rejects(request, { name: 'ApiError', status: 401, message: 'Old session expired' });
+    auth.setAuthSession({ token: tokenFor('b'), user: 'Bob' });
+    browser.sessionStorage.setItem('readerFiles', 'new-account-tabs');
+    const effects = [];
+    browser.window.dispatchEvent = event => effects.push(event.type);
+    browser.window.location.assign = url => effects.push(url);
+    finish(desktop
+      ? { ok: false, status: 401, error: 'Old session expired' }
+      : { ok: false, status: 401, json: async () => ({ message: 'Old session expired' }) });
+    await rejected;
+    assert.equal(browser.localStorage.getItem('token'), tokenFor('b'));
+    assert.equal(browser.localStorage.getItem('user'), 'Bob');
+    assert.equal(browser.sessionStorage.getItem('readerFiles'), 'new-account-tabs');
+    assert.deepEqual(effects, []);
+  });
+}
 
-test('desktop local library returns the server-provided readable URL', async () => {
-  const browser = browserModules();
-  browser.window.electronAPI = { invoke: async () => ({ ok: true, data: { file: { fileUrl: 'mfr-local:///a.pdf', fileName: 'a.pdf' } } }) };
+test('file adapter has no upload or legacy registration methods and opens local files without a backend or sign-in', async () => {
+  const browser = browserModules({}, { fetch: () => assert.fail('Local opening must not contact a server') });
+  const channels = [];
+  let result = { canceled: false, files: [{ fileName: 'a.pdf', fileSize: 1, fileType: 'application/pdf', url: 'mfr-local:///a.pdf' }], skipped: 0 };
+  browser.window.electronAPI = { invoke: async channel => { channels.push(channel); return result; } };
   const { FileAdapter } = browser.load('apps/web/services/fileAdapter.ts');
-  assert.equal((await FileAdapter.addLocalBook('token')).url, 'mfr-local:///a.pdf');
+  assert.equal(FileAdapter.uploadFile, undefined);
+  assert.equal(FileAdapter.addLocalBook, undefined);
+  assert.equal((await FileAdapter.openLocalFiles()).files[0].url, 'mfr-local:///a.pdf');
+  assert.equal(browser.load('apps/web/utils/localLibrary.ts').getLocalLibraryFiles().length, 1);
+  result = { canceled: true, files: [], skipped: 0 };
+  assert.equal(await FileAdapter.openLocalFiles(true), null);
+  assert.deepEqual(channels, ['open-local-files', 'open-local-folder']);
 });
 
 test('sign-up validates whitespace, malformed email, and short passwords before database writes', async () => {
   let queried = false;
-  const auth = serverModule('apps/server/src/auth/auth.js', { '../prisma': { user: { findUnique: async () => { queried = true; } } } });
+  const auth = serverModule('apps/server/src/auth/auth.js', {
+    '../prisma': { user: { findUnique: async () => { queried = true; } } },
+    globals: { process: { env: { JWT_SECRET: 'test-secret' } } },
+  });
   for (const body of [{ name: ' ', email: 'a@b.com', password: 'abcdef' }, { name: 'A', email: 'invalid', password: 'abcdef' }, { name: 'A', email: 'a@b.com', password: 'short' }]) {
     const res = response(); await auth.signup({ body }, res); assert.equal(res.statusCode, 400);
   }
@@ -197,7 +425,10 @@ test('sign-up validates whitespace, malformed email, and short passwords before 
 });
 
 test('Google-only accounts show a usable sign-in error instead of bcrypt crashing', async () => {
-  const auth = serverModule('apps/server/src/auth/auth.js', { '../prisma': { user: { findUnique: async () => ({ password: null }) } } });
+  const auth = serverModule('apps/server/src/auth/auth.js', {
+    '../prisma': { user: { findUnique: async () => ({ password: null }) } },
+    globals: { process: { env: { JWT_SECRET: 'test-secret' } } },
+  });
   const res = response(); await auth.login({ body: { email: 'a@b.com', password: 'anything' } }, res);
   assert.equal(res.statusCode, 401);
   assert.match(res.body.message, /Google/);
@@ -249,46 +480,17 @@ test('renaming preserves document extensions and updates bookmark names transact
   assert.equal(bookmarkUpdate.where.userId, 'user-a');
 });
 
-test('deleting a local file never deletes objects from cloud storage or other users bookmarks', async () => {
-  let cloudCalls = 0, bookmarkWhere;
+test('deleting a local file never deletes other users bookmarks', async () => {
+  let bookmarkWhere;
   const prisma = { file: { findFirst: async () => ({ id: 'file', source: 'LOCAL', fileUrl: 'mfr-local:///a.pdf' }) }, $transaction: async callback => callback({ file: { delete: async () => {} }, bookmark: { deleteMany: async args => { bookmarkWhere = args.where; } } }) };
-  const handler = serverModule('apps/server/src/files/deleteFile.js', { '../prisma': prisma, '../gcs': { bucketName: 'bucket', bucket: { file: () => { cloudCalls++; } } } }).deleteFile;
+  const handler = serverModule('apps/server/src/files/deleteFile.js', { '../prisma': prisma }).deleteFile;
   const res = response(); await handler(authenticated({ params: { filename: 'file' } }), res);
   assert.equal(res.statusCode, 200);
-  assert.equal(cloudCalls, 0);
   assert.equal(bookmarkWhere.userId, 'user-a');
 });
 
-test('desktop uploads validate generic MIME types by supported extension', () => {
-  let options;
-  const multer = Object.assign(value => { options = value; return { fields: () => () => {} }; }, { memoryStorage: () => ({}) });
-  serverModule('apps/server/src/router/fileUpload.js', { multer, '../upload/upload': { uploadFile() {}, addLocalFile() {}, addDriveFile() {} }, '../middleware/authMiddleware': () => {} });
-  const pdf = { fieldname: 'UploadingFile', originalname: 'BOOK.PDF', mimetype: 'application/octet-stream' };
-  let accepted;
-  options.fileFilter({}, pdf, (error, ok) => { assert.equal(error, null); accepted = ok; });
-  assert.equal(accepted, true); assert.equal(pdf.mimetype, 'application/pdf');
-  options.fileFilter({}, { fieldname: 'UploadingFile', originalname: 'bad.exe', mimetype: 'application/pdf' }, error => assert.ok(error));
-  assert.equal(options.limits.fileSize, 50 * 1024 * 1024);
-});
-
-test('uploads encode special filenames and clean cloud objects after database failure', async () => {
-  const deleted = [];
-  const bucket = { file: name => ({ makePublic: async () => {}, delete: async () => deleted.push(name), createWriteStream: () => {
-    const stream = new EventEmitter(); stream.end = () => { stream.emit('finish'); }; return stream;
-  } }) };
-  const handlers = serverModule('apps/server/src/upload/upload.js', { '../gcs': { bucket, bucketName: 'bucket' }, '../prisma': { file: { create: async () => { throw new Error('DB unavailable'); } } } });
-  const res = response();
-  await handlers.uploadFile(authenticated({ files: { UploadingFile: [{ originalname: 'a #?%.pdf', mimetype: 'application/pdf', size: 1, buffer: Buffer.from('x') }] } }), res);
-  assert.equal(res.statusCode, 500);
-  assert.equal(deleted.length, 1);
-  assert.match(deleted[0], /a #\?%\.pdf$/);
-});
-
-test('storage paths reject foreign buckets and preserve literal percent signs', () => {
-  const { getStorageObjectPath, toLocalUrl } = require('../apps/server/src/utils/fileTypes');
-  assert.equal(getStorageObjectPath('https://storage.googleapis.com/bucket/a%25%23.pdf?token=x', 'bucket'), 'a%#.pdf');
-  assert.equal(getStorageObjectPath('https://evil.test/bucket/a.pdf', 'bucket'), null);
-  assert.equal(getStorageObjectPath('https://storage.googleapis.com/other/a.pdf', 'bucket'), null);
+test('local URLs preserve literal percent signs and special characters', () => {
+  const { toLocalUrl } = require('../apps/server/src/utils/fileTypes');
   assert.equal(toLocalUrl('/a #?%.pdf'), 'mfr-local://localhost/a%20%23%3F%25.pdf');
 });
 
@@ -304,17 +506,17 @@ test('PDF renderer and worker use the same PDF.js version', () => {
   assert.equal(pdfjs.version, reactPdf.dependencies['pdfjs-dist']);
 });
 
-test('desktop bridge exposes all local reading channels and native file paths', async () => {
+test('desktop bridge exposes local reading channels and rejects retired upload actions', async () => {
   let bridge;
   const calls = [];
   serverModule('apps/electron/preload.js', {
-    electron: { contextBridge: { exposeInMainWorld: (name, api) => { bridge = api; } }, ipcRenderer: { invoke: async (...args) => calls.push(args), send() {} }, webUtils: { getPathForFile: () => '/a.pdf' } },
+    electron: { contextBridge: { exposeInMainWorld: (name, api) => { bridge = api; } }, ipcRenderer: { invoke: async (...args) => calls.push(args), send() {} } },
     globals: { window: { addEventListener() {} } },
   });
-  for (const channel of ['open-local-file', 'check-file-permission', 'check-local-files-status', 'relink-local-file']) await bridge.invoke(channel);
-  assert.equal(calls.length, 4);
-  assert.equal(bridge.getFilePath({}), '/a.pdf');
-  await assert.rejects(bridge.invoke('invalid'), /Unsupported/);
+  for (const channel of ['open-local-file', 'open-local-files', 'open-local-folder', 'check-file-permission', 'check-local-files-status', 'relink-local-file']) await bridge.invoke(channel);
+  assert.equal(calls.length, 6);
+  assert.equal(bridge.getFilePath, undefined);
+  for (const channel of ['select-and-upload-file', 'upload-dropped-file', 'invalid']) await assert.rejects(bridge.invoke(channel), /Unsupported/);
 });
 
 test('relink drains queued bookmark sync without resurrecting the old URL', async () => {
@@ -346,11 +548,11 @@ test('an account switch while fetching progress cannot contaminate the new accou
 
 test('local registration preserves human-readable file sizes', async () => {
   let created;
-  const handlers = serverModule('apps/server/src/upload/upload.js', { '../gcs': {}, '../prisma': { file: { findFirst: async () => null, create: async args => { created = args.data; return args.data; } } } });
+  const { registerLocalFile } = serverModule('apps/server/src/files/registerLocalFile.js', { '../prisma': { file: { findFirst: async () => null, create: async args => { created = args.data; return args.data; } } } });
   const res = response();
-  await handlers.addLocalFile(authenticated({body:{ fileName:'a.pdf',localId:'/a.pdf',fileUrl:'mfr-local:///a.pdf',fileSize:'12.5 KB' }}),res);
-  assert.equal(res.statusCode,200);
-  assert.equal(created.fileSize,'12.5 KB');
+  await registerLocalFile(authenticated({ body: { fileName: 'a.pdf', fileUrl: 'mfr-local:///a.pdf', fileSize: '12.5 KB' } }), res);
+  assert.equal(res.statusCode, 201);
+  assert.equal(created.fileSize, '12.5 KB');
 });
 
 test('progress saved during a cloud read wins over the older response', async () => {
@@ -404,36 +606,16 @@ test('desktop local URLs preserve Windows drives, network shares, Unicode, and l
   assert.equal(urls.isLocalFileUrl(networkPath), true);
 });
 
-test('desktop document downloads use the configured backend URL', () => {
-  const browser = browserModules();
-  browser.window.electronAPI = { backendUrl: 'https://backend.example/app/' };
-  const urls = browser.load('apps/web/utils/fileUrls.ts');
-  assert.equal(urls.getDocumentUrl('https://storage.example/a.pdf'), 'https://backend.example/app/proxy?url=https%3A%2F%2Fstorage.example%2Fa.pdf');
-});
-
-test('desktop local registration and cloud uploads clear expired sessions', async () => {
-  const browser = browserModules();
-  browser.window.electronAPI = {
-    invoke: async () => ({ ok: false, status: 401, error: 'Session expired' }),
-    getFilePath: () => '/books/a.pdf',
-  };
-  let destination;
-  browser.window.location.assign = url => { destination = url; };
-  const { FileAdapter } = browser.load('apps/web/services/fileAdapter.ts');
-  browser.localStorage.setItem('token', 'expired');
-  await assert.rejects(FileAdapter.addLocalBook('expired'), /Session expired/);
-  assert.equal(destination, '/auth/login');
-  assert.equal(browser.localStorage.getItem('token'), null);
-  browser.localStorage.setItem('token', 'expired');
-  await assert.rejects(FileAdapter.uploadFile(new File(['sample'], 'a.pdf'), 'expired', '/upload', () => {}), /Session expired/);
-  assert.equal(browser.localStorage.getItem('token'), null);
+test('auth modules fail fast when JWT_SECRET is missing', () => {
+  assert.throws(() => serverModule('apps/server/src/auth/auth.js', { '../prisma': {}, globals: { process: { env: {} } } }), /JWT_SECRET/);
+  assert.throws(() => serverModule('apps/server/src/middleware/authMiddleware.js', { globals: { process: { env: {} } } }), /JWT_SECRET/);
 });
 
 test('desktop event subscriptions strip IPC events and return working cleanup functions', () => {
   let bridge;
   const ipc = new EventEmitter();
   serverModule('apps/electron/preload.js', {
-    electron: { contextBridge: { exposeInMainWorld: (_name, api) => { bridge = api; } }, ipcRenderer: ipc, webUtils: {} },
+    electron: { contextBridge: { exposeInMainWorld: (_name, api) => { bridge = api; } }, ipcRenderer: ipc },
   });
   const values = [];
   const listener = value => values.push(value);
@@ -447,67 +629,152 @@ test('desktop event subscriptions strip IPC events and return working cleanup fu
   assert.equal(ipc.listenerCount('window-state-changed'), 0);
 });
 
-function desktopFileHandlers({ picker, fetchResponse } = {}) {
+function desktopFileHandlers({ picker } = {}) {
   const handlers = new Map();
+  let protocolHandler;
   let fetches = 0;
   serverModule('apps/electron/adapters/FileHandlerAdapter.js', {
     electron: { BrowserWindow: { fromWebContents: () => null, getFocusedWindow: () => null }, net: {} },
-    globals: { fetch: async () => { fetches++; return fetchResponse; }, FormData, Blob, Response },
-  }).registerFileHandlers({ handle: (channel, callback) => handlers.set(channel, callback) }, { handle() {} }, {
-    showOpenDialog: picker || (async () => ({ canceled: true, filePaths: [] })),
-  }, 'http://localhost:2007');
-  return { handlers, fetchCount: () => fetches };
+    globals: { fetch: async () => { fetches++; }, FormData, Blob, Response },
+  }).registerFileHandlers(
+    { handle: (channel, callback) => handlers.set(channel, callback) },
+    { handle: (_scheme, callback) => { protocolHandler = callback; } },
+    { showOpenDialog: picker || (async () => ({ canceled: true, filePaths: [] })) },
+    'http://localhost:2007',
+  );
+  return { handlers, protocolHandler, fetchCount: () => fetches };
 }
+
+function desktopProtocol({ storePath, picker } = {}) {
+  const handlers = new Map();
+  let protocolHandler;
+  let reads = 0;
+  serverModule('apps/electron/adapters/FileHandlerAdapter.js', {
+    electron: {
+      BrowserWindow: { fromWebContents: () => null, getFocusedWindow: () => null },
+      net: {
+        fetch: async url => {
+          reads++;
+          return new Response(fs.readFileSync(require('node:url').fileURLToPath(url)), { status: 200 });
+        },
+      },
+    },
+    globals: { Response, Headers },
+  }).registerFileHandlers(
+    { handle: (channel, callback) => handlers.set(channel, callback) },
+    { handle: (scheme, callback) => { protocolHandler = callback; } },
+    { showOpenDialog: picker || (async () => ({ canceled: true, filePaths: [] })) },
+    'http://localhost:2007',
+    undefined,
+    { storePath },
+  );
+  const toLocalUrl = require('../apps/server/src/utils/fileTypes').toLocalUrl;
+  return {
+    handlers,
+    reads: () => reads,
+    open: () => handlers.get('open-local-file')({}),
+    request: filePath => protocolHandler({ url: toLocalUrl(filePath), method: 'GET', headers: new Headers() }),
+  };
+}
+
+test('mfr-local denies files the user never opened', async () => {
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-grant-'));
+  const secret = path.join(directory, 'id_rsa');
+  fs.writeFileSync(secret, 'private key material');
+  try {
+    const desktop = desktopProtocol();
+    const denied = await desktop.request(secret);
+    assert.equal(denied.status, 403);
+    assert.equal(desktop.reads(), 0);
+
+    // Merely checking a path must not grant it.
+    await desktop.handlers.get('check-file-permission')({}, secret);
+    assert.equal((await desktop.request(secret)).status, 403);
+
+    // Traversal resolves outside the picker and stays denied.
+    const traversal = await desktop.request('/../../../../etc/hosts');
+    assert.equal(traversal.status, 403);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('mfr-local serves files the picker returned', async () => {
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-grant-'));
+  const filePath = path.join(directory, 'a.txt');
+  fs.writeFileSync(filePath, 'sample text');
+  try {
+    const desktop = desktopProtocol({ picker: async () => ({ canceled: false, filePaths: [filePath] }) });
+    await desktop.open();
+    const allowed = await desktop.request(filePath);
+    assert.equal(allowed.status, 200);
+    assert.equal(await allowed.text(), 'sample text');
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('mfr-local denies an allowed path replaced by a symlink', async () => {
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-grant-'));
+  const filePath = path.join(directory, 'a.txt');
+  const secret = path.join(directory, 'id_rsa');
+  fs.writeFileSync(filePath, 'sample text');
+  fs.writeFileSync(secret, 'private key material');
+  try {
+    const desktop = desktopProtocol({ picker: async () => ({ canceled: false, filePaths: [filePath] }) });
+    await desktop.open();
+    assert.equal((await desktop.request(filePath)).status, 200);
+
+    fs.rmSync(filePath);
+    fs.symlinkSync(secret, filePath);
+    assert.equal((await desktop.request(filePath)).status, 403);
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('opened files stay readable after a restart through the saved grant store', async () => {
+  const os = require('node:os');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-grant-'));
+  const storeDirectory = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mfr-store-'));
+  const filePath = path.join(directory, 'a.txt');
+  const storePath = path.join(storeDirectory, 'nested', 'allowed.json');
+  fs.writeFileSync(filePath, 'sample text');
+  try {
+    await desktopProtocol({ storePath, picker: async () => ({ canceled: false, filePaths: [filePath] }) }).open();
+
+    const restarted = desktopProtocol({ storePath });
+    assert.equal((await restarted.request(filePath)).status, 200);
+
+    const other = desktopProtocol({ storePath: path.join(storeDirectory, 'other.json') });
+    assert.equal((await other.request(filePath)).status, 403);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+    fs.rmSync(storeDirectory, { recursive: true, force: true });
+  }
+});
 
 test('native dialogs report failures and malformed requests without rejecting IPC', async () => {
   const { handlers } = desktopFileHandlers({ picker: async () => { throw new Error('Dialog unavailable'); } });
-  for (const channel of ['open-local-file', 'open-local-file-dialog', 'select-and-upload-file']) {
-    assert.match((await handlers.get(channel)({})).error, /Dialog unavailable/);
-  }
+  assert.match((await handlers.get('open-local-file')({})).error, /Dialog unavailable/);
   const malformed = await handlers.get('relink-local-file')({}, { oldUrl: 'mfr-local:///%bad' });
   assert.match(malformed.error, /invalid/);
-  for (const channel of ['relink-local-file', 'upload-dropped-file']) {
-    const result = await handlers.get(channel)({}, null);
-    assert.equal(result.ok, false);
-    assert.equal(result.canceled, false);
-  }
+  const result = await handlers.get('relink-local-file')({}, null);
+  assert.equal(result.ok, false);
+  assert.equal(result.canceled, false);
 });
 
-test('native uploads reject unsupported files, directories, and files over 50 MB before contacting the server', async () => {
-  const os = require('node:os');
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-electron-test-'));
-  const unsupported = path.join(directory, 'a.exe');
-  const oversized = path.join(directory, 'large.pdf');
-  fs.writeFileSync(unsupported, 'sample');
-  fs.writeFileSync(oversized, '');
-  fs.truncateSync(oversized, 50 * 1024 * 1024 + 1);
-  try {
-    const desktop = desktopFileHandlers();
-    const upload = desktop.handlers.get('upload-dropped-file');
-    assert.match((await upload({}, { filePath: unsupported })).error, /PDF, EPUB, or TXT/);
-    assert.match((await upload({}, { filePath: directory })).error, /not a file/);
-    assert.match((await upload({}, { filePath: oversized })).error, /50 MB/);
-    assert.equal(desktop.fetchCount(), 0);
-  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+test('native cloud upload handlers are not registered', () => {
+  const desktop = desktopFileHandlers();
+  assert.equal(desktop.handlers.has('select-and-upload-file'), false);
+  assert.equal(desktop.handlers.has('upload-dropped-file'), false);
+  assert.equal(desktop.handlers.has('open-local-file-dialog'), false);
+  assert.equal(desktop.fetchCount(), 0);
 });
 
-test('native upload and registration preserve HTTP failures and reject successful responses without URLs', async () => {
-  const os = require('node:os');
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mfr-electron-test-'));
-  const filePath = path.join(directory, 'a.pdf');
-  fs.writeFileSync(filePath, 'sample');
-  try {
-    const picker = async () => ({ canceled: false, filePaths: [filePath] });
-    for (const status of [401, 502, 200]) {
-      const desktop = desktopFileHandlers({ picker, fetchResponse: { ok: status === 200, status, json: async () => { throw new Error('Non-JSON response'); } } });
-      for (const channel of ['open-local-file-dialog', 'select-and-upload-file', 'upload-dropped-file']) {
-        const argument = channel === 'upload-dropped-file' ? { token: 'token', filePath } : 'token';
-        const result = await desktop.handlers.get(channel)({}, argument);
-        if (status === 200) assert.match(result.error, /no .* (location|URL)/);
-        else assert.equal(result.status, status);
-      }
-    }
-  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+test('mfr-local protocol and permission checks reject paths not opened by the user', async () => {
+  const desktop = desktopFileHandlers();
+  const res = await desktop.protocolHandler({ url: 'mfr-local:///etc/passwd' });
+  assert.equal(res.status, 403);
+  const perm = await desktop.handlers.get('check-file-permission')({}, '/etc/passwd');
+  assert.equal(perm.hasPermission, false);
 });
 
 test('desktop API proxy rejects malformed endpoints and preserves backend statuses', async () => {
@@ -545,6 +812,19 @@ test('authentication middleware returns 401 for invalid and expired JWTs', async
   await middleware(req, response(), () => { called = true; });
   assert.equal(called, true);
   assert.equal(req.user.userId, 'test');
+});
+
+test('auth and middleware throw if JWT_SECRET is missing or set to Rover', () => {
+  for (const insecureSecret of [undefined, '', 'Rover']) {
+    assert.throws(
+      () => serverModule('apps/server/src/auth/auth.js', { globals: { process: { env: { JWT_SECRET: insecureSecret } } } }),
+      /JWT_SECRET environment variable is missing or set to insecure default/
+    );
+    assert.throws(
+      () => serverModule('apps/server/src/middleware/authMiddleware.js', { globals: { process: { env: { JWT_SECRET: insecureSecret } } } }),
+      /JWT_SECRET environment variable is missing or set to insecure default/
+    );
+  }
 });
 
 test('folder import finds supported documents in subfolders without uploads or symlink cycles', async () => {
@@ -606,4 +886,121 @@ test('desktop library merges local files before sorting and pagination and remai
   const fallback = await loadLibraryPage(tokenFor('a'), query);
   assert.deepEqual(plain(fallback.files.map(file => file.name)), ['a.txt', 'c.txt']);
   assert.match(fallback.warning, /Cloud files are unavailable/);
+  local.removeLocalLibraryFile('mfr-local:///a.txt');
+  local.removeLocalLibraryFile('mfr-local:///c.txt');
+  const empty = await loadLibraryPage(tokenFor('a'), { ...query, page: 2 });
+  assert.deepEqual(plain(empty.files), []);
+  assert.equal(empty.pagination.currentPage, 1);
+  assert.equal(empty.pagination.totalPages, 1);
+  assert.match(empty.warning, /Cloud files are unavailable/);
+});
+
+test('web library loading still reports backend failures', async () => {
+  const browser = browserModules({ getAllFiles: async () => { throw new Error('Backend offline'); } });
+  browser.localStorage.setItem('token', tokenFor('a'));
+  const { loadLibraryPage } = browser.load('apps/web/services/library.ts');
+  await assert.rejects(loadLibraryPage(tokenFor('a'), { page: 1, limit: 24 }), /Backend offline/);
+});
+
+test('library normalizes cloud URLs without local files and sorts missing dates cleanly', async () => {
+  const cloud = [
+    { id: '1', name: 'a.pdf', url: 'local:///a.pdf', metadata: { size: '1 KB', updated: '2026-01-01', contentType: 'application/pdf' } },
+    { id: '2', name: 'bad.txt', url: 'mfr-local:///bad.txt', metadata: { size: '1 KB', updated: 'not-a-date', contentType: 'text/plain' } },
+  ];
+  const browser = browserModules({
+    getAllFiles: async () => ({ files: cloud, pagination: { totalPages: 1, currentPage: 1 } }),
+  });
+  const { loadLibraryPage } = browser.load('apps/web/services/library.ts');
+  const cloudOnly = await loadLibraryPage(tokenFor('a'), { page: 1, limit: 24 });
+  assert.equal(cloudOnly.files[0].url, 'mfr-local://localhost/a.pdf');
+
+  browser.window.electronAPI = {};
+  const local = browser.load('apps/web/utils/localLibrary.ts');
+  browser.localStorage.setItem('token', tokenFor('a'));
+  await local.saveLocalFileToLibrary({ name: 'c.txt', url: 'mfr-local:///c.txt', contentType: 'text/plain' }, false);
+  const merged = await loadLibraryPage(tokenFor('a'), { page: 1, limit: 24, sortBy: 'createdAt', order: 'desc' });
+  assert.deepEqual(plain(merged.files.map(f => f.name)), ['c.txt', 'a.pdf', 'bad.txt']);
+});
+
+test('offline file deletions and renames apply locally and replay when the backend returns', async () => {
+  let online = false;
+  const deletes = [];
+  const updates = [];
+  const api = {
+    deleteFile: async (_token, id) => { if (!online) throw new Error('Backend offline'); deletes.push(id); },
+    updateFile: async (_token, id, changes) => { if (!online) throw new Error('Backend offline'); updates.push({ id, changes }); },
+  };
+  const browser = browserModules(api, { console: { ...console, warn() {} } });
+  const token = tokenFor('a');
+  browser.localStorage.setItem('token', token);
+  const queue = browser.load('apps/web/utils/pendingFileMutations.ts');
+  const local = browser.load('apps/web/utils/localLibrary.ts');
+
+  assert.equal(await queue.syncFileDeletion(token, 'srv-delete', 'mfr-local:///delete.pdf'), false);
+  assert.equal(await queue.syncFileUpdate(token, 'srv-rename', 'mfr-local:///rename.pdf', { fileName: 'renamed.pdf' }), false);
+
+  const files = [
+    { id: 'srv-delete', name: 'delete.pdf', url: 'mfr-local:///delete.pdf' },
+    { id: 'srv-rename', name: 'rename.pdf', url: 'mfr-local:///rename.pdf' },
+  ];
+  assert.deepEqual(plain(queue.applyPendingFileChanges(files)), [
+    { id: 'srv-rename', name: 'renamed.pdf', url: 'mfr-local:///rename.pdf' },
+  ]);
+
+  // Re-saving a file cancels its queued deletion before it reaches the backend.
+  await local.saveLocalFileToLibrary({ name: 'keep.pdf', url: 'mfr-local:///keep.pdf', contentType: 'application/pdf' }, false);
+  queue.queueFileDeletion('srv-keep', 'mfr-local:///keep.pdf');
+  await local.saveLocalFileToLibrary({ name: 'keep.pdf', url: 'mfr-local:///keep.pdf', contentType: 'application/pdf' }, false);
+  assert.equal(queue.getPendingFileMutations().some(item => item.fileId === 'srv-keep'), false);
+
+  online = true;
+  await new Promise(resolve => setImmediate(resolve));
+  await queue.syncPendingFileMutations(token);
+  assert.deepEqual(plain(deletes), ['srv-delete']);
+  assert.deepEqual(plain(updates), [{ id: 'srv-rename', changes: { fileName: 'renamed.pdf' } }]);
+  assert.deepEqual(plain(queue.getPendingFileMutations()), []);
+  local.removeLocalLibraryFile('mfr-local:///keep.pdf');
+});
+
+test('file mutations the backend rejects permanently are dropped instead of retried', async () => {
+  let calls = 0;
+  let failure = () => Object.assign(new Error('Backend unavailable'), { status: 503 });
+  const browser = browserModules({
+    deleteFile: async () => { calls++; throw failure(); },
+    updateFile: async () => { calls++; throw failure(); },
+  }, { console: { ...console, warn() {} } });
+  const token = tokenFor('a');
+  browser.localStorage.setItem('token', token);
+  const queue = browser.load('apps/web/utils/pendingFileMutations.ts');
+
+  assert.equal(await queue.syncFileDeletion(token, 'srv-1', 'mfr-local:///a.pdf'), false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(queue.getPendingFileMutations().length, 1);
+
+  failure = () => Object.assign(new Error('Not found'), { status: 404 });
+  calls = 0;
+  await queue.syncPendingFileMutations(token);
+  assert.equal(calls, 1);
+  assert.deepEqual(plain(queue.getPendingFileMutations()), []);
+
+  assert.equal(await queue.syncFileDeletion(token, 'srv-2', 'mfr-local:///b.pdf'), true);
+  assert.deepEqual(plain(queue.getPendingFileMutations()), []);
+});
+
+test('desktop library applies pending offline deletions and renames', async () => {
+  const file = (id, name, url) => ({ id, name, url, metadata: { size: '1 KB', updated: '2026-01-01', contentType: 'text/plain' } });
+  const cloud = [file('srv-1', 'a.txt', 'mfr-local:///a.txt'), file('srv-2', 'b.txt', 'mfr-local:///b.txt')];
+  const browser = browserModules({
+    getAllFiles: async () => ({ files: cloud, pagination: { totalPages: 1, currentPage: 1 } }),
+  });
+  browser.window.electronAPI = {};
+  const token = tokenFor('a');
+  browser.localStorage.setItem('token', token);
+  const queue = browser.load('apps/web/utils/pendingFileMutations.ts');
+  queue.queueFileDeletion('srv-1', 'mfr-local:///a.txt');
+  queue.queueFileUpdate('srv-2', 'mfr-local:///b.txt', { fileName: 'b-renamed.txt' });
+  const { loadLibraryPage } = browser.load('apps/web/services/library.ts');
+  const result = await loadLibraryPage(token, { page: 1, limit: 24, sortBy: 'name', order: 'asc' });
+  assert.deepEqual(plain(result.files.map(item => item.name)), ['b-renamed.txt']);
+  assert.equal(result.pagination.totalPages, 1);
 });

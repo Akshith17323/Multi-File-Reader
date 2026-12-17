@@ -1,4 +1,4 @@
-const { getDocumentType, toLocalUrl } = require('./fileTypes');
+const { getDocumentType, toLocalUrl, formatBytes } = require('./fileTypes');
 
 function isText(value, maxLength = 4096) {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength && !value.includes('\0');
@@ -36,13 +36,6 @@ function isHttpUrl(value) {
     const url = new URL(value);
     return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
   } catch { return false; }
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return `${Number((bytes / 1024 ** index).toFixed(2))} ${units[index]}`;
 }
 
 // Both Electron (bytes) and the web library (formatted sizes) use these APIs.

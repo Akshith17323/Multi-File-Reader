@@ -1,18 +1,29 @@
 const prisma = require('../prisma');
 const path = require('path');
+const { getDocumentType } = require('../utils/fileTypes');
+const { isLocalUrl, isFileName, normalizeFileSize, isDocumentMime } = require('../utils/validation');
 
 async function registerLocalFile(req, res) {
     try {
         const userId = req.user.userId;
         const { fileName, fileUrl, fileSize, fileType } = req.body;
 
-        if (typeof fileUrl !== "string" || !fileUrl.startsWith("mfr-local://")) {
-            return res.status(400).json({ message: "fileUrl is required" });
+        if (!isLocalUrl(fileUrl)) {
+            return res.status(400).json({ message: "A valid local file URL is required" });
         }
 
-        const name = fileName || path.basename(fileUrl.replace(/^mfr-local:\/\//, '')) || 'Untitled File';
-        const size = fileSize || '0 B';
-        const type = fileType || 'application/octet-stream';
+        const name = fileName || path.basename(decodeURIComponent(new URL(fileUrl).pathname)) || 'Untitled File';
+        if (!isFileName(name) || !getDocumentType(name)) {
+            return res.status(400).json({ message: "Choose a PDF, EPUB, or TXT file" });
+        }
+        const size = normalizeFileSize(fileSize);
+        if (size === null) {
+            return res.status(400).json({ message: "Invalid file size" });
+        }
+        if (!isDocumentMime(name, fileType)) {
+            return res.status(400).json({ message: "Invalid file type" });
+        }
+        const type = getDocumentType(name);
 
         // Check if file with this fileUrl already registered for this user
         const existing = await prisma.file.findFirst({

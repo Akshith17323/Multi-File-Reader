@@ -1,10 +1,10 @@
 "use client";
 import React, { useState } from "react";
 import { Eye, EyeClosed, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
-import { toast } from 'react-toastify';
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AuthLayout from "@/components/ui/AuthLayout";
+import InlineNotice from "@/components/ui/InlineNotice";
 import { setAuthSession } from "@/utils/authSession";
 import { apiClient } from "@/services/apiClient";
 import { useGoogleLogin } from '@react-oauth/google';
@@ -76,18 +76,19 @@ function GoogleSignupButton({
 
     if (!hasClientId) {
         return (
-            <div className="flex justify-center">
+            <div className="space-y-3">
                 <button
                     type="button"
-                    onClick={() => toast.warn("Google sign-up is currently unavailable. Please create an account with your email.")}
-                    disabled={isLoading}
+                    disabled
+                    aria-describedby="google-signup-unavailable"
                     className="mfr-button-secondary w-full group"
                     title="Sign up with Google"
                     aria-label="Sign up with Google"
                 >
                     <GoogleIcon className="w-5 h-5" />
-                <span>Continue with Google</span>
+                    <span>Continue with Google</span>
                 </button>
+                <InlineNotice id="google-signup-unavailable" tone="warning">Google sign-up is currently unavailable. Please create an account with your email.</InlineNotice>
             </div>
         );
     }
@@ -129,8 +130,6 @@ function Signuppage() {
         try {
             const data = await apiClient.signup({ name: name.trim(), email: email.trim().toLowerCase(), password });
 
-            toast.success(`Welcome, ${name}! Account created successfully.`);
-
             setAuthSession(data);
 
             router.push('/files');
@@ -144,7 +143,6 @@ function Signuppage() {
         } catch (err: unknown) {
             const errorMessage = err instanceof Error ? err.message : "Something went wrong. Please try again.";
             setError(errorMessage);
-            toast.error(errorMessage);
         } finally {
             setIsLoading(false);
         }
@@ -156,15 +154,12 @@ function Signuppage() {
         try {
             const data = await apiClient.googleLogin(credentialResponse.access_token || credentialResponse.credential);
 
-            toast.success(`Welcome, ${data.user}! Account linked successfully.`);
-
             setAuthSession(data);
 
             router.push("/files");
         } catch (err: unknown) {
             const errorMessage = err instanceof Error ? err.message : "Google Signup failed. Please try again.";
             setError(errorMessage);
-            toast.error(errorMessage);
         } finally {
             setIsLoading(false);
         }
@@ -174,26 +169,23 @@ function Signuppage() {
     const passwordsDontMatch = confirmPassword && password !== confirmPassword;
 
     return (
-        <AuthLayout title="Create account" description="Your books and documents, together in one library.">
+        <AuthLayout title="Create account" description="Page 42 on one device, page 42 on the next. Create an account to sync bookmarks.">
             {/* Error Alert */}
             {error && (
-                <div className="mb-3 p-2.5 bg-foreground/10 border border-foreground/40 rounded-xl flex items-start gap-2 text-xs">
-                    <AlertCircle className="text-foreground shrink-0 mt-0.5" size={15} />
-                    <p className="text-foreground font-medium">{error}</p>
-                </div>
+                <InlineNotice tone="error" className="mb-4" onDismiss={() => setError("")}>{error}</InlineNotice>
             )}
 
             <form onSubmit={handleSignup} className="space-y-4">
                 {/* Name Field */}
                 <div>
-                    <label htmlFor="name" className="block text-xs font-semibold text-foreground mb-1">
+                    <label htmlFor="name" className="block text-xs font-medium text-foreground mb-1">
                         Name
                     </label>
                     <input
                         type="text"
                         id="name"
                         autoComplete="name"
-                        placeholder="John Doe"
+                        placeholder="Your name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         disabled={isLoading}
@@ -203,7 +195,7 @@ function Signuppage() {
 
                 {/* Email Field */}
                 <div>
-                    <label htmlFor="email" className="block text-xs font-semibold text-foreground mb-1">
+                    <label htmlFor="email" className="block text-xs font-medium text-foreground mb-1">
                         Email
                     </label>
                     <input
@@ -220,7 +212,7 @@ function Signuppage() {
 
                 {/* Password Field */}
                 <div>
-                    <label htmlFor="password" className="block text-xs font-semibold text-foreground mb-1">
+                    <label htmlFor="password" className="block text-xs font-medium text-foreground mb-1">
                         Password
                     </label>
                     <div className="relative">
@@ -239,17 +231,17 @@ function Signuppage() {
                             aria-label={showPassword ? "Hide password" : "Show password"}
                             onClick={() => setShowPassword(!showPassword)}
                             disabled={isLoading}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-all duration-200 disabled:opacity-50"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
                         >
-                            {showPassword ? <EyeClosed size={15} /> : <Eye size={15} />}
+                            {showPassword ? <EyeClosed size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
                         </button>
                     </div>
                 </div>
 
                 {/* Confirm Password Field */}
                 <div>
-                    <label htmlFor="confirm-password" className="block text-xs font-semibold text-foreground mb-1">
-                        Confirm Password
+                    <label htmlFor="confirm-password" className="block text-xs font-medium text-foreground mb-1">
+                        Confirm password
                     </label>
                     <div className="relative">
                         <input
@@ -260,11 +252,9 @@ function Signuppage() {
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
                             disabled={isLoading}
-                            className={`mfr-input pr-10 ${passwordsDontMatch
-                                ? "border-foreground focus:border-foreground focus:ring-2 focus:ring-foreground/20"
-                                : passwordsMatch
-                                    ? "border-foreground focus:border-foreground focus:ring-2 focus:ring-foreground/20"
-                                    : "border-border-subtle focus:border-primary focus:ring-2 focus:ring-primary-glow"
+                            className={`mfr-input pr-10 ${passwordsDontMatch || passwordsMatch
+                                ? "border-foreground focus:border-foreground"
+                                : ""
                                 }`}
                         />
                         <button
@@ -272,21 +262,21 @@ function Signuppage() {
                             aria-label={showConfirmPassword ? "Hide confirmation password" : "Show confirmation password"}
                             onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                             disabled={isLoading}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-all duration-200 disabled:opacity-50"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-foreground-muted hover:text-foreground transition-colors disabled:opacity-50"
                         >
-                            {showConfirmPassword ? <EyeClosed size={15} /> : <Eye size={15} />}
+                            {showConfirmPassword ? <EyeClosed size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
                         </button>
                     </div>
                     {/* Password Match Indicator */}
                     {passwordsMatch && (
-                        <div className="mt-1 flex items-center gap-1.5 text-foreground text-[11px] font-medium">
-                            <CheckCircle2 size={13} />
+                        <div className="mt-1 flex items-center gap-1.5 text-foreground text-xs font-medium">
+                            <CheckCircle2 size={14} strokeWidth={1.5} />
                             <span>Passwords match</span>
                         </div>
                     )}
                     {passwordsDontMatch && (
-                        <div className="mt-1 flex items-center gap-1.5 text-foreground text-[11px] font-medium">
-                            <AlertCircle size={13} />
+                        <div className="mt-1 flex items-center gap-1.5 text-foreground text-xs font-medium">
+                            <AlertCircle size={14} strokeWidth={1.5} />
                             <span>Passwords do not match</span>
                         </div>
                     )}
@@ -296,16 +286,15 @@ function Signuppage() {
                 <button
                     type="submit"
                     disabled={isLoading}
-                    className="mfr-button-primary w-full group overflow-hidden"
+                    className="mfr-button-primary w-full"
                 >
-                    <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
                     {isLoading ? (
                         <>
-                            <Loader2 className="animate-spin" size={16} />
-                            <span>Creating account...</span>
+                            <Loader2 className="animate-spin" size={16} strokeWidth={1.5} />
+                            <span>Creating account…</span>
                         </>
                     ) : (
-                        "Sign Up"
+                        "Create account"
                     )}
                 </button>
             </form>
@@ -313,7 +302,7 @@ function Signuppage() {
             {/* Divider */}
             <div className="my-2.5 flex items-center gap-3">
                 <div className="flex-1 h-px bg-border-subtle"></div>
-                <span className="text-foreground-muted text-[11px] font-semibold">OR</span>
+                <span className="text-foreground-subtle text-xs font-medium">or</span>
                 <div className="flex-1 h-px bg-border-subtle"></div>
             </div>
 
@@ -322,10 +311,7 @@ function Signuppage() {
                 <GoogleSignupButton
                     isLoading={isLoading}
                     onSuccess={handleGoogleSuccess}
-                    onError={() => {
-                        setError("Google Signup Failed");
-                        toast.error("Google Signup Failed");
-                    }}
+                    onError={() => setError("Google sign-up failed. Please try again.")}
                 />
             </div>
 
@@ -335,7 +321,7 @@ function Signuppage() {
                     Already have an account?{" "}
                     <Link
                         href="/auth/login"
-                        className="text-primary hover:text-primary-hover font-bold transition-all duration-200"
+                        className="text-primary hover:text-primary-hover font-medium transition-colors"
                     >
                         Log in
                     </Link>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, Suspense, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import UnifiedReaderLayout from "@/components/UnifiedReaderLayout";
 import { FileTabData } from "@/components/FileTab";
 import { ReaderFactory, ReaderRenderer } from "@/components/readers/ReaderFactory";
@@ -17,14 +18,17 @@ import { isElectron } from "@/hooks/useEnvironment";
 import { saveLocalFileToLibrary, updateLocalLibraryFile } from "@/utils/localLibrary";
 import { getBookmarkUnified, saveBookmarkUnified, deleteBookmarkUnified, flushBookmarkSync } from "@/utils/localBookmarks";
 import { saveReaderSession, getLastReaderSession, clearReaderSession, createReaderUrl, parseReaderFiles, clampActiveIndex } from "@/utils/readerSession";
-import { getFileName, normalizeFileUrl, isLocalFileUrl } from "@/utils/fileUrls";
+import { getFileName, normalizeFileUrl, isLocalFileUrl, isLegacyCloudUrl } from "@/utils/fileUrls";
 import { getLocalLibraryFiles } from "@/utils/localLibrary";
 import { apiClient } from "@/services/apiClient";
+import { syncFileUpdate } from "@/utils/pendingFileMutations";
 import { DocumentSearch } from "@/components/DocumentSearch";
 import { migrateLocalAnnotations } from "@/utils/localAnnotations";
 import { AlertTriangle, Link2 } from "lucide-react";
-import { toast } from "react-toastify";
+import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
+import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
 import ReaderFilePicker from '@/components/ReaderFilePicker';
+import { hydrateBrowserFiles, openBrowserFiles } from '@/services/browserFiles';
 import { DEFAULT_READER_OPTIONS, addReaderTab, getIndexAfterTabClose, readerTabId, readerPanelId } from '@/utils/readerTabs';
 
 function localStorageSafeToken() {
@@ -49,7 +53,12 @@ function ReaderContent() {
         Record<string, { exists: boolean; path: string; error?: string; readable?: boolean; isLocal?: boolean }>
     >({});
     const [isRelinking, setIsRelinking] = useState(false);
+    const [notice, setNotice] = useState<NoticeMessage | null>(null);
     const [loadedBookmarks, setLoadedBookmarks] = useState<Record<string, boolean>>({});
+    const bookmarkRequests = useRef(new Map<string, {
+        token: string | null;
+        promise: ReturnType<typeof getBookmarkUnified>;
+    }>());
     const [initialLocations, setInitialLocations] = useState<Record<string, ReaderLocationState>>({});
     const [tabOptions, setTabOptions] = useState<Record<string, ReaderViewOptions>>({});
     const [readerStatuses, setReaderStatuses] = useState<Record<string, ReaderStatus>>({});
@@ -86,6 +95,11 @@ function ReaderContent() {
 
     // Initialize files from URL params or restore last session
     useEffect(() => {
+        let canceled = false;
+        const initialize = async () => {
+        // Saved browser files need their blob URLs rebuilt before any tab renders.
+        await hydrateBrowserFiles();
+        if (canceled) return;
         if (!filesParam) {
             const lastSession = getLastReaderSession();
             if (lastSession && lastSession.fileUrls.length > 0) {
@@ -105,8 +119,10 @@ function ReaderContent() {
             pendingNavigation.current = incomingUrl;
 
             const files: FileTabData[] = fileUrls.map((url) => {
-                const fileName = getLocalLibraryFiles().find(file => file.url === url)?.name || getFileName(url);
-                const fileType = ReaderFactory.detectFileType(url);
+                const record = getLocalLibraryFiles().find(file => file.url === url);
+                const fileName = record?.name || getFileName(url);
+                // browser:// URLs carry no extension, so the saved content type names the format.
+                const fileType = ReaderFactory.detectFileType(record?.metadata.contentType || url);
 
                 return {
                     id: url,
@@ -126,6 +142,9 @@ function ReaderContent() {
             console.error("Error parsing files:", error);
             router.push("/files");
         }
+        };
+        void initialize();
+        return () => { canceled = true; };
     }, [filesParam, activeParam, router]);
 
     // Update URL and persist session when tabs or active file changes
@@ -143,16 +162,26 @@ function ReaderContent() {
         if (`${window.location.pathname}${window.location.search}` !== newUrl) window.history.replaceState(null, "", newUrl);
     }, [openFiles, activeFileIndex, isInitialized]);
 
-    // Load bookmark for active file (unified local-first with cloud sync)
+    // Share each open tab's bookmark request across effect reruns.
     useEffect(() => {
+        const requests = bookmarkRequests.current;
+        const openIds = new Set(openFiles.map(file => file.id));
+        for (const id of requests.keys()) {
+            if (!openIds.has(id)) requests.delete(id);
+        }
         if (!isInitialized || openFiles.length === 0) return;
 
         let canceled = false;
         const token = localStorage.getItem("token");
         const load = async () => {
             await Promise.all(openFiles.filter(file => !loadedBookmarks[file.id]).map(async file => {
-                const data = await getBookmarkUnified(token, file.url);
-                if (canceled) return;
+                let request = requests.get(file.id);
+                if (!request || request.token !== token) {
+                    request = { token, promise: getBookmarkUnified(token, file.url) };
+                    requests.set(file.id, request);
+                }
+                const data = await request.promise;
+                if (canceled || localStorage.getItem("token") !== token) return;
                 const location = { pageNumber: data?.pageNumber, totalPages: data?.totalPages, cfi: data?.cfi, progress: data?.progress };
                 setInitialLocations(prev => ({ ...prev, [file.id]: location }));
                 setTabStates(prev => ({ ...prev, [file.id]: location }));
@@ -207,6 +236,7 @@ function ReaderContent() {
     }, [activeFileIndex, openFiles, isInitialized]);
 
     const activeFile = openFiles[activeFileIndex];
+    const cloudUnavailable = !!activeFile && isLegacyCloudUrl(activeFile.url);
     const activeLocation = activeFile ? tabStates[activeFile.id] : undefined;
     const activeStatus = activeFile ? readerStatuses[activeFile.id] || 'loading' : 'loading';
     useEffect(() => {
@@ -221,9 +251,10 @@ function ReaderContent() {
 
     const handleRelinkActiveFile = async () => {
         if (!activeFile) return;
+        setNotice(null);
         try {
             if (!(window as any).electronAPI?.invoke) {
-                toast.info("Find local files in the desktop app");
+                setNotice({ tone: "info", message: "Find local files in the desktop app." });
                 return;
             }
 
@@ -239,7 +270,7 @@ function ReaderContent() {
             }
 
             if (result.error) {
-                toast.error(`Could not open file: ${result.error}`);
+                setNotice({ tone: "error", message: `Could not open file: ${result.error}` });
                 setIsRelinking(false);
                 return;
             }
@@ -248,21 +279,27 @@ function ReaderContent() {
             const newUrl = normalizeFileUrl(result.newUrl);
             if (newUrl === oldUrl) {
                 setOfflineFiles(prev => ({ ...prev, [newUrl]: { exists: true, readable: true, path: result.newPath } }));
-                toast.success('File is available again');
+                setNotice({ tone: "success", message: "File is available again." });
                 return;
             }
-            let libraryFile = getLocalLibraryFiles().find(file => file.url === oldUrl);
+            const localFile = getLocalLibraryFiles().find(file => normalizeFileUrl(file.url) === oldUrl);
+            let libraryFile = localFile;
             const currentToken = localStorage.getItem("token");
             await flushBookmarkSync(currentToken, oldUrl);
             const oldBookmark = await getBookmarkUnified(currentToken, oldUrl);
             if (!libraryFile && currentToken) {
-                const result = await apiClient.getAllFiles(currentToken, `search=${encodeURIComponent(activeFile.name)}&limit=100`);
-                libraryFile = result.files?.find((file: { url: string }) => normalizeFileUrl(file.url) === oldUrl);
+                try {
+                    const remote = await apiClient.getAllFiles(currentToken, `search=${encodeURIComponent(activeFile.name)}&limit=100`);
+                    libraryFile = remote.files?.find((file: { url: string }) => normalizeFileUrl(file.url) === oldUrl);
+                } catch (err) {
+                    // The local copy can be relinked without the backend; the cloud row waits for the queue.
+                    console.warn("Could not look up this file in the cloud:", err);
+                }
             }
-            if (libraryFile && localStorage.getItem("token")) {
-                if (!libraryFile.id.startsWith("local_")) await apiClient.updateFile(localStorage.getItem("token")!, libraryFile.id, { fileUrl: newUrl, fileName: result.fileName, fileSize: result.fileSize, fileType: result.fileType });
+            if (libraryFile) {
+                void syncFileUpdate(currentToken, libraryFile.id, oldUrl, { fileUrl: newUrl, fileName: result.fileName, fileSize: result.fileSize, fileType: result.fileType });
             }
-            if (libraryFile && getLocalLibraryFiles().some(file => file.url === oldUrl)) updateLocalLibraryFile(oldUrl, { url: newUrl, name: result.fileName });
+            if (localFile) updateLocalLibraryFile(localFile.url, { url: newUrl, name: result.fileName });
             else await saveLocalFileToLibrary({ name: result.fileName, url: newUrl, size: result.fileSize, contentType: result.fileType });
             const newName = result.fileName;
 
@@ -313,9 +350,9 @@ function ReaderContent() {
                 return next;
             });
 
-            toast.success(`File found: "${newName}"`);
+            setNotice({ tone: "success", message: `File found: "${newName}"` });
         } catch (err: any) {
-            toast.error(err.message || "Could not find file");
+            setNotice({ tone: "error", message: err.message || "Could not find file" });
         } finally {
             setIsRelinking(false);
         }
@@ -324,9 +361,26 @@ function ReaderContent() {
     const handleOpenLocalFile = async () => {
         if (openingLocal.current) return;
         openingLocal.current = true;
+        setNotice(null);
         try {
             if (!(window as any).electronAPI?.invoke) {
-                toast.info("Local file access is available in desktop app");
+                const result = await openBrowserFiles();
+                if (!result.urls.length) {
+                    if (result.skipped) setNotice({ tone: "warning", message: "Only PDF, EPUB, TXT, and Markdown files can be opened." });
+                    return;
+                }
+                const tabs: FileTabData[] = result.urls.map(url => {
+                    const record = getLocalLibraryFiles().find(file => file.url === url);
+                    return { id: url, url, name: record?.name || getFileName(url), type: ReaderFactory.detectFileType(record?.metadata.contentType || url) };
+                });
+                setOpenFiles(prev => tabs.reduce((files, tab) => addReaderTab(files, tab).files, prev));
+                setActiveFileIndex(openFiles.length + tabs.length - 1);
+                setIsPickerOpen(false);
+                setIsSearchOpen(false);
+                setNotice({
+                    tone: "success",
+                    message: `Opened ${tabs.length} ${tabs.length === 1 ? "document" : "documents"} from this computer.`,
+                });
                 return;
             }
 
@@ -334,7 +388,7 @@ function ReaderContent() {
             if (!result || result.canceled) return;
 
             if (result.error) {
-                toast.error(`Permission/access error: ${result.error}`);
+                setNotice({ tone: "error", message: `Could not access file: ${result.error}` });
                 return;
             }
             if (!result.url) return;
@@ -350,7 +404,7 @@ function ReaderContent() {
             if (existingIndex >= 0) {
                 setActiveFileIndex(existingIndex);
                 setIsPickerOpen(false);
-                toast.info(`Switched to "${result.fileName}"`);
+                setNotice({ tone: "info", message: `Switched to "${result.fileName}"` });
                 return;
             }
 
@@ -364,9 +418,9 @@ function ReaderContent() {
             };
 
             addFile(newTabData);
-            toast.success(`Opened "${result.fileName}" in new tab`);
+            setNotice({ tone: "success", message: `Opened "${result.fileName}" in a new tab.` });
         } catch (err: any) {
-            toast.error(err.message || "Failed to open local file");
+            setNotice({ tone: "error", message: err.message || "Failed to open local file" });
         } finally {
             openingLocal.current = false;
         }
@@ -436,14 +490,14 @@ function ReaderContent() {
 
     // Polymorphic Next/Prev Page Actions
     const handleNextPage = useCallback(() => {
-        if (!activeFile || activeStatus !== 'ready' || isOffline) return;
+        if (!activeFile || activeStatus !== 'ready' || isOffline || cloudUnavailable) return;
         readerRefs.current[activeFile.id]?.next();
-    }, [activeFile, activeStatus, isOffline]);
+    }, [activeFile, activeStatus, isOffline, cloudUnavailable]);
 
     const handlePrevPage = useCallback(() => {
-        if (!activeFile || activeStatus !== 'ready' || isOffline) return;
+        if (!activeFile || activeStatus !== 'ready' || isOffline || cloudUnavailable) return;
         readerRefs.current[activeFile.id]?.prev();
-    }, [activeFile, activeStatus, isOffline]);
+    }, [activeFile, activeStatus, isOffline, cloudUnavailable]);
 
     // Keyboard navigation & search shortcut
     useEffect(() => {
@@ -454,7 +508,7 @@ function ReaderContent() {
             if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
                 e.preventDefault();
-                if (activeStatus === 'ready' && !isOffline) setIsSearchOpen(true);
+                if (activeStatus === 'ready' && !isOffline && !cloudUnavailable) setIsSearchOpen(true);
                 return;
             }
             if (e.key === "ArrowRight") {
@@ -468,7 +522,7 @@ function ReaderContent() {
 
         window.addEventListener("keydown", handleKeyDown);
         return () => window.removeEventListener("keydown", handleKeyDown);
-    }, [handleNextPage, handlePrevPage, isPickerOpen, activeStatus, isOffline]);
+    }, [handleNextPage, handlePrevPage, isPickerOpen, activeStatus, isOffline, cloudUnavailable]);
 
     if (!isInitialized) {
         return (
@@ -484,13 +538,13 @@ function ReaderContent() {
             activeFileIndex={activeFileIndex}
             onTabChange={handleTabChange}
             onTabClose={handleTabClose}
-            onAddFile={() => setIsPickerOpen(true)}
+            onAddFile={() => { setNotice(null); setIsPickerOpen(true); }}
             currentPage={activeLocation?.pageNumber}
             totalPages={activeLocation?.totalPages}
             progress={activeLocation?.progress}
             atStart={activeLocation?.atStart}
             atEnd={activeLocation?.atEnd}
-            status={isOffline ? 'error' : activeStatus}
+            status={isOffline || cloudUnavailable ? 'error' : activeStatus}
             onGoToPage={page => activeFile && readerRefs.current[activeFile.id]?.goToPage?.(page)}
             onNextPage={handleNextPage}
             onPrevPage={handlePrevPage}
@@ -508,29 +562,31 @@ function ReaderContent() {
             onToggleSearch={() => setIsSearchOpen((prev) => !prev)}
         >
             <div className="flex h-full min-h-0 flex-col">
-            {isSearchOpen && !isOffline && activeFile && <DocumentSearch key={activeFile.id} file={activeFile} onClose={() => setIsSearchOpen(false)} onGoToPage={(page) => readerRefs.current[activeFile.id]?.goToPage?.(page)} onGoToCfi={(cfi) => readerRefs.current[activeFile.id]?.goToCfi?.(cfi)} onGoToLine={line => readerRefs.current[activeFile.id]?.goToLine?.(line)} />}
+            {notice && !isPickerOpen && <InlineNotice tone={notice.tone} className="m-3 shrink-0" onDismiss={() => setNotice(null)}>{notice.message}</InlineNotice>}
+            {isSearchOpen && !isOffline && !cloudUnavailable && activeFile && <DocumentSearch key={activeFile.id} file={activeFile} onClose={() => setIsSearchOpen(false)} onGoToPage={(page) => readerRefs.current[activeFile.id]?.goToPage?.(page)} onGoToCfi={(cfi) => readerRefs.current[activeFile.id]?.goToCfi?.(cfi)} onGoToLine={line => readerRefs.current[activeFile.id]?.goToLine?.(line)} />}
             <div className="min-h-0 flex-1">
-            {openFiles.length === 0 ? <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center"><p className="text-lg font-semibold">Your reading space is ready</p><p className="text-sm text-foreground-muted">Open a document to start a new tab.</p><button type="button" className="mfr-button-primary" onClick={() => setIsPickerOpen(true)}>Open a document</button></div> : (
+            {openFiles.length === 0 ? <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center"><p className="text-lg font-medium">No tabs. Not even a preface.</p><p className="text-sm text-foreground-muted">Open a document and it gets a tab, not another window.</p><button type="button" className="mfr-button-primary" onClick={() => setIsPickerOpen(true)}>Open a document</button></div> : (
                 <div className="relative h-full w-full">
+                {cloudUnavailable && <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-background p-4 sm:p-6"><InlineNotice tone="warning" title="Hosted cloud document unavailable" className="max-w-2xl" action={<Link href="/add" className="mfr-button-secondary">Add files</Link>}>{CLOUD_STORAGE_UNAVAILABLE_MESSAGE}</InlineNotice></div>}
                 {isOffline && <div className="absolute inset-0 z-30 flex h-full w-full items-center justify-center overflow-y-auto bg-background p-4 text-foreground sm:p-6">
-                    <div className="mfr-panel relative z-10 max-w-xl w-full mx-auto rounded-3xl p-5 sm:p-8 shadow-sm flex flex-col items-center text-center">
-                        <div className="w-16 h-16 rounded-2xl bg-foreground/15 border border-foreground/30 flex items-center justify-center text-foreground mb-5 shadow-[0_0_30px_var(--primary-glow)]">
-                            <AlertTriangle size={34} className="animate-pulse" />
+                    <div className="mfr-panel relative z-10 max-w-xl w-full mx-auto rounded-2xl p-5 sm:p-8 flex flex-col items-center text-center">
+                        <div className="w-12 h-12 rounded-xl bg-surface-hover border border-border-subtle flex items-center justify-center text-foreground-muted mb-4">
+                            <AlertTriangle size={24} strokeWidth={1.5} />
                         </div>
 
-                        <h2 className="text-2xl font-extrabold tracking-tight text-foreground mb-2">
+                        <h2 className="text-2xl font-medium tracking-tight text-foreground mb-2">
                             File unavailable
                         </h2>
 
-                        <p className="text-foreground-muted text-sm sm:text-base max-w-md mb-6 leading-relaxed">
+                        <p className="text-foreground-muted text-sm max-w-md mb-6 leading-relaxed">
                             This file could not be found on your computer. It may have been moved, renamed, or deleted.
                         </p>
 
-                        <div className="w-full bg-background/80 border border-border-subtle rounded-2xl p-4 mb-8 text-left">
-                            <span className="text-[11px] font-bold text-foreground-muted uppercase tracking-wider block mb-1">
+                        <div className="w-full bg-background border border-border-subtle rounded-xl p-4 mb-6 text-left">
+                            <span className="text-xs font-medium text-foreground-muted block mb-1.5">
                                 Last file location
                             </span>
-                            <p className="font-mono text-xs sm:text-sm text-foreground break-all select-text bg-surface/50 p-2.5 rounded-xl border border-border-subtle">
+                            <p className="font-mono text-xs sm:text-sm text-foreground break-all select-text bg-surface p-2.5 rounded-lg border border-border-subtle">
                                 {offlinePath}
                             </p>
                         </div>
@@ -557,8 +613,8 @@ function ReaderContent() {
                 }
                 {/* Multi-Tab Polymorphic Reader Container */}
                 <div className="relative w-full h-full overflow-hidden">
-                    {activeFile && !loadedBookmarks[activeFile.id] && <div role="status" className="flex h-full items-center justify-center text-sm text-foreground-muted">Restoring reading position…</div>}
-                    {openFiles.filter(file => loadedBookmarks[file.id] && startedTabs[file.id]).map((file) => {
+                    {activeFile && !cloudUnavailable && !loadedBookmarks[activeFile.id] && <div role="status" className="flex h-full items-center justify-center text-sm text-foreground-muted">Restoring reading position…</div>}
+                    {openFiles.filter(file => loadedBookmarks[file.id] && startedTabs[file.id] && !isLegacyCloudUrl(file.url)).map((file) => {
                         const index = openFiles.findIndex(item => item.id === file.id);
                         const isActive = index === activeFileIndex;
                         return (
@@ -587,8 +643,8 @@ function ReaderContent() {
             )}
             </div>
             </div>
-            {activeFile && !isOffline && activeStatus === 'error' && <button type="button" className="mfr-button-secondary fixed bottom-6 left-1/2 z-20 -translate-x-1/2" onClick={() => { setReaderStatuses(prev => ({...prev, [activeFile.id]: 'loading'})); setRetryCounts(prev => ({...prev, [activeFile.id]: (prev[activeFile.id] || 0) + 1})); }}>Retry loading document</button>}
-            {isPickerOpen && <ReaderFilePicker onClose={() => setIsPickerOpen(false)} onOpen={addFile} onOpenLocal={isElectron() ? handleOpenLocalFile : undefined} openUrls={openFiles.map(file => file.url)} />}
+            {activeFile && !isOffline && !cloudUnavailable && activeStatus === 'error' && <button type="button" className="mfr-button-secondary fixed bottom-6 left-1/2 z-20 -translate-x-1/2" onClick={() => { setReaderStatuses(prev => ({...prev, [activeFile.id]: 'loading'})); setRetryCounts(prev => ({...prev, [activeFile.id]: (prev[activeFile.id] || 0) + 1})); }}>Retry loading document</button>}
+            {isPickerOpen && <ReaderFilePicker onClose={() => setIsPickerOpen(false)} onOpen={addFile} onOpenLocal={handleOpenLocalFile} openUrls={openFiles.map(file => file.url)} feedback={notice && <InlineNotice tone={notice.tone} onDismiss={() => setNotice(null)}>{notice.message}</InlineNotice>} />}
         </UnifiedReaderLayout>
     );
 }
