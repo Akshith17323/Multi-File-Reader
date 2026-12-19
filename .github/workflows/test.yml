@@ -2,9 +2,9 @@ name: Unit Tests
 
 on:
   push:
-    branches: [ "Testing" ]
+    branches: [ "main" ]
   pull_request:
-    branches: [ "main","Testing" ]
+    branches: [ "main" ]
 
 jobs:
   test:
