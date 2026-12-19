@@ -38,6 +38,7 @@ test('all migrations upgrade legacy records without losing bookmark data', async
     assert.equal(bookmark.cfi, 'saved-cfi');
     assert.equal(bookmark.lastRead.getTime(), bookmark.updatedAt.getTime());
     assert.equal(bookmark.createdAt.getTime(), bookmark.updatedAt.getTime());
+    assert.equal(bookmark.version, 0);
     assert.equal('total' in bookmark, false);
     await db.exec(`INSERT INTO "User" (id, name, email, "providerId", "updatedAt") VALUES ('google', 'Google', 'google@example.test', 'provider', now());`);
     await db.exec(`INSERT INTO "File" (id, "userId", "fileName", source, "localId", "fileSize", "fileType", "updatedAt") VALUES ('local', 'u', 'Local.txt', 'LOCAL', '/books/local.txt', '1 B', 'text/plain', now());`);
