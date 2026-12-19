@@ -23,7 +23,8 @@ async function upsertBookmark(req, res) {
                 totalPages: totalPages || undefined,
                 cfi: cfi || undefined,
                 progress: progress !== undefined ? progress : undefined,
-                lastRead: new Date()
+                lastRead: new Date(),
+                version: { increment: 1 }
             },
             create: {
                 userId,

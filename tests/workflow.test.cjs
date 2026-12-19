@@ -196,8 +196,63 @@ test('missing remote bookmarks preserve local progress and stale remote data can
   const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
   bookmarks.saveLocalBookmark({ fileUrl: 'https://x/a.pdf', pageNumber: 6 });
   assert.equal((await bookmarks.getBookmarkUnified('token', 'https://x/a.pdf')).pageNumber, 6);
-  const merged = bookmarks.mergeBookmarks([{ fileUrl: 'x', progress: 5, lastRead: '2020-01-01' }], { x: { fileUrl: 'x', progress: 50, lastRead: '2025-01-01' } });
+  const merged = bookmarks.mergeBookmarks([{ fileUrl: 'x', progress: 5, lastRead: '2020-01-01' }], { x: { fileUrl: 'x', progress: 50, lastRead: '2025-01-01', pending: true } });
   assert.equal(merged[0].progress, 50);
+});
+
+test('bookmark merge ignores skewed device clocks and uses pending edits and server versions', async () => {
+  const remote = { fileUrl: 'x', progress: 80, lastRead: '2020-01-01T00:00:00.000Z', version: 3 };
+  const cleanLocal = { fileUrl: 'x', progress: 20, lastRead: '2030-01-01T00:00:00.000Z', version: 2, pending: false };
+  const pendingLocal = { fileUrl: 'x', progress: 60, lastRead: '2000-01-01T00:00:00.000Z', pending: true };
+  const browser = browserModules({ getBookmark: async () => remote });
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  assert.equal(bookmarks.mergeBookmarks([remote], { x: cleanLocal })[0].progress, 80);
+  assert.equal(bookmarks.mergeBookmarks([remote], { x: pendingLocal })[0].progress, 60);
+  assert.equal(bookmarks.mergeBookmarks([remote], { x: { ...cleanLocal, version: 4 } })[0].progress, 20);
+
+  bookmarks.saveLocalBookmark(cleanLocal, true);
+  assert.equal((await bookmarks.getBookmarkUnified('token', 'x')).progress, 80);
+  assert.equal(bookmarks.getLocalBookmark('x').progress, 80);
+  assert.equal(bookmarks.getLocalBookmark('x').version, 3);
+  assert.equal(bookmarks.getLocalBookmark('x').pending, false);
+
+  bookmarks.saveLocalBookmark({ fileUrl: 'x', progress: 60 });
+  assert.equal((await bookmarks.getBookmarkUnified('token', 'x')).progress, 60);
+});
+
+test('successful bookmark sync stores the server version and clears pending state', async () => {
+  const browser = browserModules({ upsertBookmark: async (_token, data) => ({ fileUrl: data.fileUrl, progress: data.progress, version: 4, lastRead: '2026-01-01T00:00:00.000Z' }) });
+  browser.localStorage.setItem('token', 'token');
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  await bookmarks.saveBookmarkUnified('token', { fileUrl: 'x', progress: 40 });
+  assert.equal(bookmarks.getLocalBookmark('x').pending, true);
+  await browser.flush();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(bookmarks.getLocalBookmark('x').pending, false);
+  assert.equal(bookmarks.getLocalBookmark('x').version, 4);
+  assert.equal(bookmarks.getLocalBookmark('x').lastRead, '2026-01-01T00:00:00.000Z');
+});
+
+test('a late bookmark save response cannot clear a newer pending edit', async () => {
+  let finish;
+  const browser = browserModules({ upsertBookmark: async (_token, data) => {
+    if (data.progress === 20) await new Promise(resolve => { finish = resolve; });
+    return { fileUrl: data.fileUrl, progress: data.progress, version: 9, lastRead: '2026-01-01T00:00:00.000Z' };
+  } });
+  browser.localStorage.setItem('token', 'token');
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  await bookmarks.saveBookmarkUnified('token', { fileUrl: 'x', progress: 20 });
+  await browser.flush();
+  await new Promise(resolve => setImmediate(resolve));
+  await bookmarks.saveBookmarkUnified('token', { fileUrl: 'x', progress: 50 });
+  finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(bookmarks.getLocalBookmark('x').progress, 50);
+  assert.equal(bookmarks.getLocalBookmark('x').pending, true);
+  await browser.flush();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(bookmarks.getLocalBookmark('x').pending, false);
+  assert.equal(bookmarks.getLocalBookmark('x').version, 9);
 });
 
 test('rapid bookmark saves coalesce and deletion cancels pending writes', async () => {
@@ -458,6 +513,7 @@ test('bookmark API returns null for absent progress and updates lastRead on save
   const missing = response(); await handlers.getBookmark(authenticated({ query: { fileUrl: 'x' } }), missing); assert.equal(missing.body, null);
   const saved = response(); await handlers.upsertBookmark(authenticated({ body: { fileUrl: 'x', progress: 0 } }), saved);
   assert.ok(args.update.lastRead);
+  assert.deepEqual(plain(args.update.version), { increment: 1 });
   assert.equal(args.update.progress, 0);
   const removed = response(); await handlers.deleteBookmark(authenticated({ query: { fileUrl: 'x' } }), removed); assert.equal(removed.statusCode, 200);
 });

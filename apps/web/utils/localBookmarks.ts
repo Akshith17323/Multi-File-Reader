@@ -9,6 +9,9 @@ export interface BookmarkRecord {
   cfi?: string;
   progress?: number;
   lastRead?: string;
+  version?: number;
+  pending?: boolean;
+  localRevision?: number;
 }
 
 const LOCAL_BOOKMARKS_KEY = "mfr_local_bookmarks";
@@ -43,9 +46,16 @@ export function saveLocalBookmark(bookmark: BookmarkRecord, preserveTimestamp = 
     const deleted = getBookmarkDeletions();
     if (preserveTimestamp && deleted[bookmark.fileUrl]) return;
     const map = getLocalBookmarksMap();
+    const existing = map[bookmark.fileUrl];
     const fields = Object.fromEntries(Object.entries(bookmark).filter(([, value]) => value !== undefined && value !== null));
-    map[bookmark.fileUrl] = { ...map[bookmark.fileUrl], ...fields, fileUrl: bookmark.fileUrl,
-      lastRead: preserveTimestamp ? bookmark.lastRead || new Date().toISOString() : new Date().toISOString() };
+    map[bookmark.fileUrl] = {
+      ...existing,
+      ...fields,
+      fileUrl: bookmark.fileUrl,
+      lastRead: preserveTimestamp ? bookmark.lastRead || existing?.lastRead || new Date().toISOString() : new Date().toISOString(),
+      pending: !preserveTimestamp,
+      localRevision: preserveTimestamp ? existing?.localRevision ?? 0 : (existing?.localRevision ?? 0) + 1,
+    };
     localStorage.setItem(scopedStorageKey(LOCAL_BOOKMARKS_KEY), JSON.stringify(map));
     // Only an explicit new reading position can replace a deletion marker.
     if (deleted[bookmark.fileUrl]) {
@@ -97,6 +107,22 @@ export async function syncBookmarkDeletions(token: string | null): Promise<void>
     .map(([fileUrl, deletion]) => queueBookmarkDeletion(token, fileUrl, deletion, storageKey)));
 }
 
+// Device clocks are never compared: pending local edits win, then the higher server version.
+function isLocalNewer(local: BookmarkRecord, remote: BookmarkRecord): boolean {
+  if (local.pending) return true;
+  if (typeof local.version === "number" && typeof remote.version === "number") return local.version > remote.version;
+  return false;
+}
+
+function markBookmarkSynced(fileUrl: string, revision: number | undefined, response: unknown): void {
+  const current = getLocalBookmark(fileUrl);
+  if (!current || current.localRevision !== revision) return;
+  const synced = response && typeof response === "object" && "fileUrl" in response
+    ? response as BookmarkRecord
+    : { ...current, pending: false };
+  saveLocalBookmark(synced, true);
+}
+
 export async function getBookmarkUnified(token: string | null, fileUrl: string): Promise<BookmarkRecord | null> {
   const storageKey = scopedStorageKey(LOCAL_BOOKMARKS_KEY);
   if (getBookmarkDeletions()[fileUrl]) {
@@ -111,7 +137,7 @@ export async function getBookmarkUnified(token: string | null, fileUrl: string):
     if (getBookmarkDeletions()[fileUrl]) return null;
     const currentLocal = getLocalBookmark(fileUrl);
     if (!remote?.fileUrl) return currentLocal;
-    if (currentLocal && Date.parse(currentLocal.lastRead || "") > Date.parse(remote.lastRead || "")) return currentLocal;
+    if (currentLocal && isLocalNewer(currentLocal, remote)) return currentLocal;
     saveLocalBookmark(remote, true);
     return remote;
   } catch { return scopedStorageKey(LOCAL_BOOKMARKS_KEY) === storageKey ? getLocalBookmark(fileUrl) : null; }
@@ -130,7 +156,8 @@ export async function saveBookmarkUnified(token: string | null, bookmark: Bookma
     entry.chain = entry.chain.then(async () => {
       // Do not send a position captured for an account that has since signed out.
       if (localStorage.getItem("token") !== entry.token) return;
-      await apiClient.upsertBookmark(entry.token, snapshot);
+      const response = await apiClient.upsertBookmark(entry.token, snapshot);
+      markBookmarkSynced(snapshot.fileUrl, snapshot.localRevision, response);
     }).catch(error => console.warn("Progress is saved locally; cloud sync failed:", error));
   }, 500);
   pending.set(key, entry);
@@ -166,7 +193,10 @@ export async function flushBookmarkSync(token: string | null, fileUrl: string): 
   if (!getBookmarkDeletions()[fileUrl]) {
     const snapshot = { ...entry.bookmark };
     entry.chain = entry.chain.then(async () => {
-      if (localStorage.getItem('token') === token) await apiClient.upsertBookmark(token, snapshot);
+      if (localStorage.getItem('token') === token) {
+        const response = await apiClient.upsertBookmark(token, snapshot);
+        markBookmarkSynced(snapshot.fileUrl, snapshot.localRevision, response);
+      }
     }).catch(error => console.warn('Progress is saved locally; cloud sync failed:', error));
   }
   const chain = entry.chain;
@@ -180,7 +210,7 @@ export function mergeBookmarks(remote: BookmarkRecord[], local: Record<string, B
   for (const bookmark of Object.values(local)) {
     if (deleted[bookmark.fileUrl]) continue;
     const existing = map.get(bookmark.fileUrl);
-    if (!existing || Date.parse(bookmark.lastRead || "") > Date.parse(existing.lastRead || "")) map.set(bookmark.fileUrl, bookmark);
+    if (!existing || isLocalNewer(bookmark, existing)) map.set(bookmark.fileUrl, bookmark);
   }
   return [...map.values()].sort((a, b) => Date.parse(b.lastRead || "") - Date.parse(a.lastRead || ""));
 }
