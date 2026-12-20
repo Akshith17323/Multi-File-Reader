@@ -255,6 +255,42 @@ test('a late bookmark save response cannot clear a newer pending edit', async ()
   assert.equal(bookmarks.getLocalBookmark('x').version, 9);
 });
 
+test('metadata-only bookmark updates keep a pending local edit', async () => {
+  const remote = { fileUrl: 'x', progress: 80, lastRead: '2020-01-01T00:00:00.000Z', version: 5 };
+  const browser = browserModules({ getBookmark: async () => remote });
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  bookmarks.saveLocalBookmark({ fileUrl: 'x', progress: 60 });
+  const pending = bookmarks.getLocalBookmark('x');
+  bookmarks.saveLocalBookmark({ ...pending, fileName: 'Renamed.pdf' }, true);
+  assert.equal(bookmarks.getLocalBookmark('x').pending, true);
+  assert.equal(bookmarks.getLocalBookmark('x').localRevision, pending.localRevision);
+  assert.equal((await bookmarks.getBookmarkUnified('token', 'x')).progress, 60);
+});
+
+test('a late bookmark save response cannot overwrite another account', async () => {
+  let finish;
+  const browser = browserModules({ upsertBookmark: async (_token, data) => {
+    await new Promise(resolve => { finish = resolve; });
+    return { fileUrl: data.fileUrl, progress: data.progress, version: 9, lastRead: '2026-01-01T00:00:00.000Z' };
+  } });
+  const tokenA = tokenFor('a');
+  const tokenB = tokenFor('b');
+  browser.localStorage.setItem('token', tokenA);
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  await bookmarks.saveBookmarkUnified(tokenA, { fileUrl: 'x', progress: 20 });
+  await browser.flush();
+  await new Promise(resolve => setImmediate(resolve));
+  browser.localStorage.setItem('token', tokenB);
+  bookmarks.saveLocalBookmark({ fileUrl: 'x', progress: 10 });
+  finish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(bookmarks.getLocalBookmark('x').progress, 10);
+  assert.equal(bookmarks.getLocalBookmark('x').pending, true);
+  browser.localStorage.setItem('token', tokenA);
+  assert.equal(bookmarks.getLocalBookmark('x').progress, 20);
+  assert.equal(bookmarks.getLocalBookmark('x').pending, true);
+});
+
 test('rapid bookmark saves coalesce and deletion cancels pending writes', async () => {
   const writes = [];
   const deletes = [];

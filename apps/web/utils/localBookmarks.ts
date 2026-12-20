@@ -53,7 +53,7 @@ export function saveLocalBookmark(bookmark: BookmarkRecord, preserveTimestamp = 
       ...fields,
       fileUrl: bookmark.fileUrl,
       lastRead: preserveTimestamp ? bookmark.lastRead || existing?.lastRead || new Date().toISOString() : new Date().toISOString(),
-      pending: !preserveTimestamp,
+      pending: preserveTimestamp ? (typeof bookmark.pending === "boolean" ? bookmark.pending : existing?.pending) : true,
       localRevision: preserveTimestamp ? existing?.localRevision ?? 0 : (existing?.localRevision ?? 0) + 1,
     };
     localStorage.setItem(scopedStorageKey(LOCAL_BOOKMARKS_KEY), JSON.stringify(map));
@@ -114,13 +114,14 @@ function isLocalNewer(local: BookmarkRecord, remote: BookmarkRecord): boolean {
   return false;
 }
 
-function markBookmarkSynced(fileUrl: string, revision: number | undefined, response: unknown): void {
+function markBookmarkSynced(storageKey: string, fileUrl: string, revision: number | undefined, response: unknown): void {
+  if (scopedStorageKey(LOCAL_BOOKMARKS_KEY) !== storageKey) return;
   const current = getLocalBookmark(fileUrl);
   if (!current || current.localRevision !== revision) return;
   const synced = response && typeof response === "object" && "fileUrl" in response
     ? response as BookmarkRecord
-    : { ...current, pending: false };
-  saveLocalBookmark(synced, true);
+    : current;
+  saveLocalBookmark({ ...synced, pending: false }, true);
 }
 
 export async function getBookmarkUnified(token: string | null, fileUrl: string): Promise<BookmarkRecord | null> {
@@ -138,7 +139,7 @@ export async function getBookmarkUnified(token: string | null, fileUrl: string):
     const currentLocal = getLocalBookmark(fileUrl);
     if (!remote?.fileUrl) return currentLocal;
     if (currentLocal && isLocalNewer(currentLocal, remote)) return currentLocal;
-    saveLocalBookmark(remote, true);
+    saveLocalBookmark({ ...remote, pending: false }, true);
     return remote;
   } catch { return scopedStorageKey(LOCAL_BOOKMARKS_KEY) === storageKey ? getLocalBookmark(fileUrl) : null; }
 }
@@ -156,8 +157,9 @@ export async function saveBookmarkUnified(token: string | null, bookmark: Bookma
     entry.chain = entry.chain.then(async () => {
       // Do not send a position captured for an account that has since signed out.
       if (localStorage.getItem("token") !== entry.token) return;
+      const storageKey = scopedStorageKey(LOCAL_BOOKMARKS_KEY);
       const response = await apiClient.upsertBookmark(entry.token, snapshot);
-      markBookmarkSynced(snapshot.fileUrl, snapshot.localRevision, response);
+      markBookmarkSynced(storageKey, snapshot.fileUrl, snapshot.localRevision, response);
     }).catch(error => console.warn("Progress is saved locally; cloud sync failed:", error));
   }, 500);
   pending.set(key, entry);
@@ -194,8 +196,9 @@ export async function flushBookmarkSync(token: string | null, fileUrl: string): 
     const snapshot = { ...entry.bookmark };
     entry.chain = entry.chain.then(async () => {
       if (localStorage.getItem('token') === token) {
+        const storageKey = scopedStorageKey(LOCAL_BOOKMARKS_KEY);
         const response = await apiClient.upsertBookmark(token, snapshot);
-        markBookmarkSynced(snapshot.fileUrl, snapshot.localRevision, response);
+        markBookmarkSynced(storageKey, snapshot.fileUrl, snapshot.localRevision, response);
       }
     }).catch(error => console.warn('Progress is saved locally; cloud sync failed:', error));
   }
