@@ -52,7 +52,7 @@ metadata, bookmarks) which stores its rows in PostgreSQL.
   - Web companion → Vercel  
   - Backend → Vercel  
   - Database → Neon.Tech  
-  - Desktop → build from source (see [Build the desktop application](#build-the-desktop-application))
+  - Desktop → GitHub Releases (unsigned macOS build) or build from source
 
 ---
 
@@ -215,7 +215,7 @@ Use `npm run package:electron` to produce only the unpacked application or `npm 
 
 The packaged application includes the production Next.js reader and starts it on `127.0.0.1:17767`. You do not need to start development servers to read local documents. The stable address preserves local library entries and bookmarks between launches.
 
-The website shows build instructions by default. Once a signed macOS installer is ready, set `NEXT_PUBLIC_DESKTOP_RELEASES_URL` to its download URL before building the website. The general **Desktop app setup** link can be overridden separately with `NEXT_PUBLIC_DESKTOP_APP_URL`.
+The website links **Download for macOS** to `https://github.com/Akshith17323/Multi-File-Reader/releases/latest/download/MultiReader-mac-arm64.dmg`. GitHub redirects that address to the newest release that is not a pre-release, so the link never needs a version in it. The `Release Desktop App` workflow (`.github/workflows/release.yml`) publishes each installer twice: once as `MultiReader-<version>-mac-arm64.dmg` and once as `MultiReader-mac-arm64.dmg`, which is the name the website uses. Until a non-pre-release exists, that link returns 404; the *test build* input creates a pre-release, which the link ignores. Set `NEXT_PUBLIC_DESKTOP_RELEASES_URL` to point the button somewhere else, and `NEXT_PUBLIC_DESKTOP_APP_URL` to override the general **Desktop app setup** link.
 
 ### File sources and cloud upload retirement
 
