@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, BookOpen, FileText, FolderOpen, Layers, Lock, Monitor } from "lucide-react";
 import AppShell from "@/components/ui/AppShell";
 import FormatShowcase from "@/components/ui/FormatShowcase";
-import { DESKTOP_MACOS_BUILD_URL, DESKTOP_RELEASES_URL, DESKTOP_WINDOWS_BUILD_URL } from "@/config/serviceStatus";
+import { DESKTOP_RELEASES_URL, DESKTOP_WINDOWS_BUILD_URL } from "@/config/serviceStatus";
 import { useEnvironment } from "@/hooks/useEnvironment";
 import { openBrowserFiles } from "@/services/browserFiles";
 import { createReaderUrl } from "@/utils/readerSession";
@@ -110,13 +110,13 @@ export default function Home() {
               The desktop app opens files straight from the computer and remembers the reading spot between launches, even offline.
             </p>
             <p className="text-xs text-foreground-muted">
-              {DESKTOP_RELEASES_URL ? "Windows is build-from-source only for now." : "No installer is available here yet. You can build from source."}
+              Windows is build-from-source only for now.
             </p>
           </div>
           <div className="flex shrink-0 flex-col gap-2">
-            <a href={DESKTOP_RELEASES_URL || DESKTOP_MACOS_BUILD_URL} target="_blank" rel="noopener noreferrer" className="mfr-button-primary min-h-11 px-5">
+            <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noopener noreferrer" className="mfr-button-primary min-h-11 px-5">
               <Monitor size={16} aria-hidden="true" />
-              {DESKTOP_RELEASES_URL ? "Download for macOS" : "macOS build instructions"}
+              Download for macOS
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
             <a href={DESKTOP_WINDOWS_BUILD_URL} target="_blank" rel="noopener noreferrer" className="mfr-button-secondary min-h-11 px-5">

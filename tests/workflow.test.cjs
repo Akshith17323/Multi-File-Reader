@@ -111,22 +111,23 @@ test('add-files UI has only local opening and a disabled upcoming Drive import',
   }
 });
 
-test('homepage offers desktop build instructions and only advertises configured installers', () => {
+test('homepage links the macOS installer to the latest GitHub release and keeps build instructions for Windows', () => {
   const links = env => {
     const Home = browserModules({}, { process: { env } }).load('apps/web/app/page.tsx').default;
     return renderToStaticMarkup(createElement(Home)).match(/<a\b[\s\S]*?<\/a>/g);
   };
   const href = (anchors, label) => anchors.find(link => link.includes(label))?.match(/href="([^"]+)"/)?.[1] || '';
-  const setup = links({});
-  assert.equal(href(setup, 'Desktop setup'), '#desktop');
-  assert.match(href(setup, 'macOS build instructions'), /#build-for-macos$/);
-  assert.match(href(setup, 'Windows build instructions'), /#build-for-windows$/);
-  assert.equal(href(setup, 'Download for macOS'), '');
+  const latestInstaller = 'https://github.com/Akshith17323/Multi-File-Reader/releases/latest/download/MultiReader-mac-arm64.dmg';
+  const defaults = links({});
+  assert.equal(href(defaults, 'Desktop setup'), '#desktop');
+  assert.equal(href(defaults, 'Download for macOS'), latestInstaller);
+  assert.match(href(defaults, 'Windows build instructions'), /#build-for-windows$/);
+  assert.doesNotMatch(defaults.join(''), /macOS build instructions|No installer is available/);
 
   const macInstaller = 'https://example.com/MultiReader.dmg';
-  const release = links({ NEXT_PUBLIC_DESKTOP_RELEASES_URL: macInstaller });
-  assert.equal(href(release, 'Download for macOS'), macInstaller);
-  assert.match(href(release, 'Windows build instructions'), /#build-for-windows$/);
+  const overridden = links({ NEXT_PUBLIC_DESKTOP_RELEASES_URL: macInstaller });
+  assert.equal(href(overridden, 'Download for macOS'), macInstaller);
+  assert.match(href(overridden, 'Windows build instructions'), /#build-for-windows$/);
 });
 
 test('reader URL round-trips commas, percent signs, Unicode, query strings, and fragments', () => {

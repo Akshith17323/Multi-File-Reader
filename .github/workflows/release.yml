@@ -145,6 +145,26 @@ jobs:
           path: installers
           merge-multiple: true
 
+      # The website links to /releases/latest/download/<name>, which resolves to the
+      # newest non-prerelease release without knowing its version. Publishing a
+      # version-free copy next to the versioned installer keeps that link stable.
+      - name: Add version-free installer names
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          mkdir publish
+          for file in installers/*; do
+            name="$(basename "$file")"
+            cp "$file" "publish/$name"
+            stable="${name/-$REQUESTED_VERSION/}"
+            if [ "$stable" = "$name" ]; then
+              echo "$name does not contain the version $REQUESTED_VERSION, so it has no version-free name." >&2
+              exit 1
+            fi
+            cp "$file" "publish/$stable"
+          done
+          ls -la publish
+
       # --target pins the new tag to the commit this run built, so the release can
       # be traced back to an exact SHA. The notes repeat the SHA and the run link.
       - name: Create the GitHub release
@@ -159,6 +179,10 @@ jobs:
           ### Download
           - **macOS (Apple silicon):** the \`.dmg\` file below
           - **Windows and Linux:** build from source for now
+
+          Each installer is listed twice: once with its version in the name, and once
+          without. The version-free name is what the website links to through
+          \`/releases/latest/download/\`, so that link keeps working after the next release.
 
           ### First launch on macOS
           This build is not signed with an Apple Developer certificate, so macOS
@@ -176,7 +200,7 @@ jobs:
             FLAGS="--prerelease"
           fi
 
-          gh release create "$TAG" installers/* \
+          gh release create "$TAG" publish/* \
             --target "$GITHUB_SHA" \
             --title "MultiReader $TAG" \
             --notes-file notes.md \
