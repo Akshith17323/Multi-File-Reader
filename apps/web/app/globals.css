@@ -86,6 +86,13 @@ body {
     background: var(--surface);
   }
 
+  .mfr-popover-shadow {
+    box-shadow: 0 8px 24px rgb(0 0 0 / 6%);
+  }
+  .dark .mfr-popover-shadow {
+    box-shadow: none;
+  }
+
   .mfr-page-title {
     color: var(--foreground);
     font-size: clamp(1.75rem, 2.5vw, 2.25rem);

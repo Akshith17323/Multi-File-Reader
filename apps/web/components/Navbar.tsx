@@ -107,7 +107,7 @@ export default function Navbar() {
                                     <span className="truncate text-sm font-medium text-foreground">{user}</span>
                                 </button>
 
-                                <div className="absolute right-0 top-full mt-2 w-44 bg-surface border border-border-subtle rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.06)] dark:shadow-none opacity-0 invisible group-hover/user:opacity-100 group-hover/user:visible group-focus-within/user:opacity-100 group-focus-within/user:visible transition-[opacity,transform] duration-150 origin-top-right p-1.5 z-50">
+                                <div className="absolute right-0 top-full mt-2 w-44 bg-surface border border-border-subtle rounded-xl mfr-popover-shadow opacity-0 invisible group-hover/user:opacity-100 group-hover/user:visible group-focus-within/user:opacity-100 group-focus-within/user:visible transition-[opacity,transform] duration-150 origin-top-right p-1.5 z-50">
                                     <button
                                         onClick={handleLogout}
                                         className="w-full flex items-center gap-2 px-2.5 py-2 text-sm font-medium text-foreground-muted hover:text-foreground hover:bg-surface-hover rounded-lg transition-colors"

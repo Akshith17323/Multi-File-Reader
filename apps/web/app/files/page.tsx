@@ -242,12 +242,12 @@ export default function FilesPage() {
                 onChange={(e) => setTypeFilter(e.target.value)}
                 className="mfr-input pr-8 font-medium cursor-pointer appearance-none min-w-28"
               >
-                <option value="">All Formats</option>
+                <option value="">All formats</option>
                 <option value="pdf">PDF</option>
                 <option value="epub">EPUB</option>
                 <option value="txt">TXT</option>
               </select>
-              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
+              <ChevronDown size={14} strokeWidth={1.5} className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
             </div>
 
             <div className="relative">
@@ -256,12 +256,12 @@ export default function FilesPage() {
                 onChange={handleSortChange}
                 className="mfr-input pr-8 font-medium cursor-pointer appearance-none min-w-32"
               >
-                <option value="newest">Newest First</option>
-                <option value="oldest">Oldest First</option>
-                <option value="a-z">Name (A-Z)</option>
-                <option value="z-a">Name (Z-A)</option>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="a-z">Name (A–Z)</option>
+                <option value="z-a">Name (Z–A)</option>
               </select>
-              <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
+              <ChevronDown size={14} strokeWidth={1.5} className="absolute right-3 top-1/2 -translate-y-1/2 text-foreground-muted pointer-events-none" />
             </div>
           </div>
         </div>
@@ -444,9 +444,9 @@ export default function FilesPage() {
                                 setNewFileName(file.name);
                               }}
                               className="text-foreground-muted hover:text-primary transition-colors p-1 rounded-md hover:bg-surface-hover"
-                              title="Rename File"
+                              title="Rename file"
                             >
-                              <Edit2 size={13} />
+                              <Edit2 size={14} strokeWidth={1.5} />
                             </button>
                             <button
                               onClick={(e) => {
@@ -454,9 +454,9 @@ export default function FilesPage() {
                                 handleDelete(file.name, file.id);
                               }}
                               className="text-foreground-muted hover:text-foreground transition-colors p-1 rounded-md hover:bg-foreground/10"
-                              title="Delete File"
+                              title="Delete file"
                             >
-                              <Trash2 size={13} />
+                              <Trash2 size={14} strokeWidth={1.5} />
                             </button>
                           </div>
                         )}
@@ -473,18 +473,18 @@ export default function FilesPage() {
                 <button
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page === 1}
-                  className="px-3 py-1.5 bg-surface border border-border-subtle text-foreground rounded-md text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-hover transition-colors"
+                  className="mfr-button-secondary min-h-8 px-3 py-1.5 text-xs"
                 >
                   Previous
                 </button>
-                <div className="px-3 py-1.5 bg-surface border border-border-subtle rounded-md text-foreground-muted text-xs font-mono tabular-nums">
+                <div className="px-3 py-1.5 bg-surface border border-border-subtle rounded-lg text-foreground-muted text-xs font-mono tabular-nums">
                   Page <span className="text-foreground font-medium">{page}</span> of{" "}
                   <span className="text-foreground font-medium">{totalPages}</span>
                 </div>
                 <button
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page === totalPages}
-                  className="px-3 py-1.5 bg-surface border border-border-subtle text-foreground rounded-md text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-hover transition-colors"
+                  className="mfr-button-secondary min-h-8 px-3 py-1.5 text-xs"
                 >
                   Next
                 </button>
@@ -509,13 +509,13 @@ export default function FilesPage() {
             <div className="flex gap-2 pt-1">
               <button
                 onClick={() => setFileToDelete(null)}
-                className="flex-1 py-1.5 px-3 bg-surface hover:bg-surface-hover text-foreground font-medium text-xs rounded-md border border-border-subtle transition-colors cursor-pointer"
+                className="mfr-button-secondary flex-1 min-h-9 py-1.5 text-xs"
               >
                 Cancel
               </button>
               <button
                 onClick={confirmDelete}
-                className="flex-1 py-1.5 px-3 bg-primary hover:bg-primary-hover text-on-primary font-medium text-xs rounded-md transition-colors cursor-pointer"
+                className="mfr-button-primary flex-1 min-h-9 py-1.5 text-xs"
               >
                 Delete
               </button>
