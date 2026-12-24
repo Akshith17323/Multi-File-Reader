@@ -97,7 +97,7 @@ export default function BookmarksPage() {
         if (bookmark.pageNumber && bookmark.totalPages) {
             return `Page ${bookmark.pageNumber}/${bookmark.totalPages}`;
         }
-        return "In Progress";
+        return "In progress";
     };
 
     const getFormatBadge = (fileName: string) => {
@@ -127,8 +127,7 @@ export default function BookmarksPage() {
         <AppShell contentClassName="space-y-7">
                 <PageHeader
                     eyebrow="Previously, in the reader…"
-                    title="My"
-                    accent="Bookmarks"
+                    title="My bookmarks"
                     description="Was it page 42 or 142? The saved spot settles it."
                     action={bookmarks.length > 0 ? <div className="mfr-panel flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-foreground-muted"><BookmarkCheck size={16} strokeWidth={1.5} className="text-primary" /><span className="font-medium tabular-nums text-foreground">{bookmarks.length}</span>{bookmarks.length === 1 ? "bookmark saved" : "bookmarks saved"}</div> : undefined}
                 />
@@ -144,7 +143,7 @@ export default function BookmarksPage() {
                 {loading ? (
                     <div className="flex flex-col justify-center items-center h-72 gap-3">
                         <div className="w-12 h-12 border-3 border-border-subtle border-t-primary rounded-full animate-spin"></div>
-                        <p className="text-xs text-foreground-muted font-medium">Loading reading history...</p>
+                        <p className="text-xs text-foreground-muted font-medium">Loading reading history…</p>
                     </div>
                 ) : error ? null : bookmarks.length === 0 ? (
                     <div className="mfr-panel text-center py-12 px-6 rounded-xl space-y-4">
@@ -178,8 +177,8 @@ export default function BookmarksPage() {
                             onClick={() => router.push("/files")}
                             className="mfr-button-primary inline-flex items-center gap-1.5"
                         >
-                            <span>Explore Library</span>
-                            <ArrowRight size={14} />
+                            <span>Explore library</span>
+                            <ArrowRight size={16} strokeWidth={1.5} />
                         </button>
                     </div>
                 ) : (
@@ -210,9 +209,9 @@ export default function BookmarksPage() {
                                                     handleDelete(bookmark);
                                                 }}
                                                 className="text-foreground-muted hover:text-foreground p-1 rounded-md transition-colors shrink-0"
-                                                title="Clear Progress"
+                                                title="Clear progress"
                                             >
-                                                <Trash2 size={13} />
+                                                <Trash2 size={14} strokeWidth={1.5} />
                                             </button>
                                         </div>
 
@@ -241,13 +240,13 @@ export default function BookmarksPage() {
                                             </div>
                                         </div>
 
-                                        {/* Continue Reading Button */}
+                                        {/* Continue reading button */}
                                         <button
                                             onClick={() => handleContinueReading(bookmark)}
                                             className="mfr-button-primary w-full"
                                         >
-                                            <BookOpen size={14} />
-                                            <span>Continue Reading</span>
+                                            <BookOpen size={16} strokeWidth={1.5} />
+                                            <span>Continue reading</span>
                                         </button>
                                     </div>
                                 </div>
@@ -271,13 +270,13 @@ export default function BookmarksPage() {
                         <div className="flex gap-2 pt-1">
                             <button
                                 onClick={() => setBookmarkToDelete(null)}
-                                className="flex-1 py-1.5 px-3 bg-surface hover:bg-surface-hover text-foreground font-medium text-xs rounded-md border border-border-subtle transition-colors"
+                                className="mfr-button-secondary flex-1 min-h-9 py-1.5 text-xs"
                             >
                                 Cancel
                             </button>
                             <button
                                 onClick={confirmDeleteBookmark}
-                                className="flex-1 py-1.5 px-3 bg-primary hover:bg-primary-hover text-on-primary font-medium text-xs rounded-md transition-colors"
+                                className="mfr-button-primary flex-1 min-h-9 py-1.5 text-xs"
                             >
                                 Clear
                             </button>

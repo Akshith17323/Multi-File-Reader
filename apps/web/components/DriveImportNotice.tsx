@@ -32,5 +32,5 @@ export function DriveImportBanner() {
   // The add-files screen has its own notice; keep announcements out of the reader.
   if (pathname === "/add" || pathname === "/reader" || pathname?.startsWith("/reader/")) return null;
 
-  return <div className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-[1500px] shrink-0 sm:w-[calc(100%-3rem)] lg:w-[calc(100%-6rem)]"><DriveImportNotice /></div>;
+  return <div className="mx-auto mt-4 w-[calc(100%-2rem)] max-w-[1440px] shrink-0 sm:w-[calc(100%-3rem)] lg:w-[calc(100%-6rem)]"><DriveImportNotice /></div>;
 }

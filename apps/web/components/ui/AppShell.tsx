@@ -21,14 +21,12 @@ export default function AppShell({
 export function PageHeader({
   eyebrow,
   title,
-  accent,
   description,
   action,
   className = "",
 }: {
   eyebrow?: string;
   title: string;
-  accent?: string;
   description: string;
   action?: ReactNode;
   className?: string;
@@ -39,9 +37,7 @@ export function PageHeader({
         {eyebrow && (
           <p className="font-mono text-xs text-foreground-subtle">{eyebrow}</p>
         )}
-        <h1 className="mfr-page-title">
-          {title}{accent ? ` ${accent}` : ""}
-        </h1>
+        <h1 className="mfr-page-title">{title}</h1>
         <p className="max-w-lg text-sm leading-relaxed text-foreground-muted">{description}</p>
       </div>
       {action && <div className="shrink-0">{action}</div>}
