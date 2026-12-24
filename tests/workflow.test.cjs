@@ -582,6 +582,47 @@ test('deleting a local file never deletes other users bookmarks', async () => {
   assert.equal(bookmarkWhere.userId, 'user-a');
 });
 
+test('googleLogin returns lowercase message when token is missing', async () => {
+  const auth = serverModule('apps/server/src/auth/auth.js', {
+    '../prisma': {},
+    globals: { process: { env: { JWT_SECRET: 'test-secret' } } },
+  });
+  const res = response(); await auth.googleLogin({ body: {} }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.message, 'Token required');
+  assert.equal(res.body.Message, undefined);
+});
+
+test('updateFile rejects invalid metadata and non-document local URLs', async () => {
+  const file = { id: 'file', fileName: 'original.pdf', fileUrl: 'mfr-local:///a.pdf', source: 'LOCAL' };
+  const handler = serverModule('apps/server/src/files/updateFile.js', {
+    '../prisma': { file: { findFirst: async () => file } },
+  }).updateFile;
+  for (const body of [
+    { fileName: '../evil.pdf' },
+    { fileSize: 'huge' },
+    { fileType: 'text/html' },
+    { fileUrl: 'mfr-local:///not-a-doc.exe' },
+  ]) {
+    const res = response(); await handler(authenticated({ params: { id: 'file' }, body }), res);
+    assert.equal(res.statusCode, 400);
+  }
+});
+
+test('deleteFile and registerLocalFile hide internal error text on 500 responses', async () => {
+  const failingPrisma = { file: { findFirst: async () => { throw new Error('secret-db-detail'); } } };
+  const { deleteFile } = serverModule('apps/server/src/files/deleteFile.js', { '../prisma': failingPrisma });
+  const { registerLocalFile } = serverModule('apps/server/src/files/registerLocalFile.js', { '../prisma': failingPrisma });
+
+  const delRes = response(); await deleteFile(authenticated({ params: { filename: 'file' } }), delRes);
+  assert.equal(delRes.statusCode, 500);
+  assert.equal(delRes.body.error, undefined);
+
+  const regRes = response(); await registerLocalFile(authenticated({ body: { fileName: 'a.pdf', fileUrl: 'mfr-local:///a.pdf', fileSize: '1 KB' } }), regRes);
+  assert.equal(regRes.statusCode, 500);
+  assert.equal(regRes.body.error, undefined);
+});
+
 test('local URLs preserve literal percent signs and special characters', () => {
   const { toLocalUrl } = require('../apps/server/src/utils/fileTypes');
   assert.equal(toLocalUrl('/a #?%.pdf'), 'mfr-local://localhost/a%20%23%3F%25.pdf');
