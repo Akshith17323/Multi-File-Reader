@@ -36,14 +36,13 @@ export default function AddFiles() {
           onClick={() => router.push('/files')}
           className="mb-4 inline-flex items-center gap-1.5 text-xs text-foreground-muted hover:text-foreground transition-colors"
         >
-          <ArrowLeft size={14} />
-          Back to Library
+          <ArrowLeft size={16} strokeWidth={1.5} />
+          Back to library
         </button>
 
         <PageHeader
           eyebrow="Room for the whole stack"
-          title="Add"
-          accent="files"
+          title="Add files"
           description={isDesktop ? "A PDF, a book, a folder full of plot twists. Open them right from this computer." : "A whole folder of PDFs, books, and notes? The desktop app can open it in one go."}
           className="mb-6"
         />

@@ -31,7 +31,8 @@
     "build:electron": "npm run build",
     "package:electron": "npm run build:reader && electron-builder --dir --publish never",
     "lint": "npm --workspace=apps/web run lint",
-    "test": "node --test tests/*.test.cjs"
+    "test": "node --test tests/*.test.cjs",
+    "benchmark:memory": "node scripts/memory-benchmark.cjs"
   },
   "build": {
     "directories": {
