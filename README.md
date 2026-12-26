@@ -135,6 +135,18 @@ Measured with the same PDF, EPUB, and TXT files open simultaneously (`top -l 1 -
 
 > **Note:** On macOS, consolidating all 3 formats into MultiReader used ~29% less RAM than opening the same files across Apple Books, Preview, and TextEdit, and ~41% less than 3 separate Chrome tabs. Results are specific to this macOS test; lightweight Windows native viewers (such as Notepad or SumatraPDF) have lower baseline footprints than Chromium/Electron.
 
+### Reproduce the benchmark
+
+Run on macOS with the same PDF, EPUB, and TXT files open in each setup. The script samples resident memory once a second for 10 seconds and reports the median and peak per process:
+
+```sh
+npm run benchmark:memory -- --preset multireader --wait
+npm run benchmark:memory -- --preset native --wait
+npm run benchmark:memory -- --preset chrome --wait
+```
+
+`--wait` pauses until you press Enter, so open the files in each app first. Use `--match <regex>` to measure a development Electron build or other processes, and `--samples` / `--interval` to change the sampling window. Values are per-process resident memory (RSS), so shared memory is counted in each process, like `top` snapshots.
+
 ---
 
 ## Planned features
