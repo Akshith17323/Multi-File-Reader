@@ -20,7 +20,13 @@ function browserModules(api = {}, extra = {}) {
   const sessionStorage = extra.sessionStorage || storage();
   const timers = new Map();
   let timerId = 0;
-  const window = { location: { pathname: '/files', assign: () => {} }, dispatchEvent: () => {} };
+  const listeners = new Map();
+  const window = {
+    location: { pathname: '/files', assign: () => {} },
+    addEventListener: (type, handler) => { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(handler); },
+    removeEventListener: (type, handler) => { listeners.get(type)?.delete(handler); },
+    dispatchEvent: event => { for (const handler of [...(listeners.get(event.type) || [])]) handler(event); return true; },
+  };
   const cache = new Map();
   function load(relative) {
     const filename = path.resolve(root, relative);
@@ -32,6 +38,8 @@ function browserModules(api = {}, extra = {}) {
       if (specifier === '@/services/apiClient') return { apiClient: api };
       if (specifier === '../hooks/useEnvironment' || specifier === '@/hooks/useEnvironment') return { isElectron: () => Boolean(window.electronAPI), useEnvironment: () => ({ isElectron: Boolean(window.electronAPI) }) };
       if (specifier === 'next/navigation') return { usePathname: () => window.location.pathname, useRouter: () => ({ push() {}, replace() {} }) };
+      if (specifier === 'next/dynamic') return { default: () => () => null };
+      if (specifier === 'react' && extra.react) return extra.react;
       if (!specifier.startsWith('@/') && !specifier.startsWith('.')) return require(specifier);
       let destination = specifier.startsWith('@/') ? path.join(root, 'apps/web', specifier.slice(2)) : path.resolve(path.dirname(filename), specifier);
       if (!path.extname(destination)) destination += fs.existsSync(`${destination}.ts`) ? '.ts' : '.tsx';
@@ -65,6 +73,74 @@ function serverModule(relative, mocks = {}) {
 
 function response() {
   return { statusCode: 200, body: null, status(code) { this.statusCode = code; return this; }, json(value) { this.body = value; return this; }, cookie() { return this; }, clearCookie() { return this; } };
+}
+
+// A tiny hook runtime so a page component can be mounted in tests without a DOM.
+function hookHarness() {
+  const slots = [];
+  let cursor = 0;
+  let tree = null;
+  let component = null;
+  let pendingEffects = [];
+  let rendering = false;
+  let dirty = false;
+
+  const render = () => {
+    rendering = true;
+    cursor = 0;
+    pendingEffects = [];
+    tree = component();
+    const effects = pendingEffects;
+    pendingEffects = [];
+    for (const effect of effects) {
+      if (typeof effect.slot.cleanup === 'function') effect.slot.cleanup();
+      const cleanup = effect.fn();
+      effect.slot.cleanup = typeof cleanup === 'function' ? cleanup : null;
+      effect.slot.deps = effect.deps;
+    }
+    rendering = false;
+  };
+
+  const update = () => {
+    if (rendering) { dirty = true; return; }
+    let guard = 0;
+    do { dirty = false; render(); } while (dirty && guard++ < 20);
+  };
+
+  const react = {
+    useState(initial) {
+      const slot = slots[cursor] ?? (slots[cursor] = { value: typeof initial === 'function' ? initial() : initial });
+      const self = cursor++;
+      return [slot.value, next => {
+        const value = typeof next === 'function' ? next(slot.value) : next;
+        if (Object.is(value, slot.value)) return;
+        slot.value = value;
+        update();
+      }];
+    },
+    useRef(initial) {
+      const slot = slots[cursor] ?? (slots[cursor] = { current: initial });
+      cursor++;
+      return slot;
+    },
+    useEffect(fn, deps) {
+      const slot = slots[cursor] ?? (slots[cursor] = { deps: undefined, cleanup: null });
+      cursor++;
+      const previous = slot.deps;
+      const changed = !deps || !previous || deps.length !== previous.length || deps.some((value, index) => !Object.is(value, previous[index]));
+      if (changed) pendingEffects.push({ slot, fn, deps });
+    },
+  };
+
+  return {
+    react,
+    mount(Component) {
+      component = Component;
+      update();
+      return () => { for (const slot of slots) if (typeof slot.cleanup === 'function') slot.cleanup(); };
+    },
+    markup: () => renderToStaticMarkup(tree),
+  };
 }
 const authenticated = (extra = {}) => ({ user: { userId: 'user-a' }, body: {}, query: {}, params: {}, ...extra });
 const tokenFor = id => `header.${Buffer.from(JSON.stringify({ userId: id })).toString('base64url')}.signature`;
@@ -423,6 +499,76 @@ test('bookmark deletion retries stay scoped to the account that requested them',
   await bookmarks.syncBookmarkDeletions(tokenFor('a'));
   assert.deepEqual(deletes, [{ token: tokenFor('a'), url: 'x' }]);
   assert.equal(bookmarks.getLocalBookmark('x'), null);
+});
+
+test('the library page clears the previous account when the session changes', async () => {
+  const cloud = {
+    [tokenFor('a')]: [{ id: 'a-1', name: 'alice.pdf', url: 'https://x/alice.pdf', metadata: { size: '1 KB', updated: '2026-01-01', contentType: 'application/pdf' } }],
+    [tokenFor('b')]: [{ id: 'b-1', name: 'bob.pdf', url: 'https://x/bob.pdf', metadata: { size: '1 KB', updated: '2026-01-01', contentType: 'application/pdf' } }],
+  };
+  const settle = async browser => {
+    await browser.flush();
+    await new Promise(resolve => setImmediate(resolve));
+  };
+
+  const harness = hookHarness();
+  const browser = browserModules({
+    getAllFiles: async token => ({ files: cloud[token] || [], pagination: { totalPages: 1, currentPage: 1 } }),
+  }, { react: harness.react });
+  browser.localStorage.setItem('token', tokenFor('a'));
+  browser.localStorage.setItem('user', 'Alice');
+  const FilesPage = browser.load('apps/web/app/files/page.tsx').default;
+  const unmount = harness.mount(FilesPage);
+  await settle(browser);
+  assert.match(harness.markup(), /alice\.pdf/);
+
+  // Another tab signs in as Bob: only a cross-tab storage event reaches this tab.
+  browser.localStorage.setItem('token', tokenFor('b'));
+  browser.localStorage.setItem('user', 'Bob');
+  browser.window.dispatchEvent({ type: 'storage' });
+  assert.doesNotMatch(harness.markup(), /alice\.pdf/);
+  await settle(browser);
+  assert.match(harness.markup(), /bob\.pdf/);
+
+  // Signing out in this tab must not leave Bob's library behind either.
+  browser.load('apps/web/utils/authSession.ts').clearAuthSession();
+  assert.doesNotMatch(harness.markup(), /bob\.pdf/);
+  await settle(browser);
+  assert.doesNotMatch(harness.markup(), /bob\.pdf|alice\.pdf/);
+  unmount();
+});
+
+test('a library response for a previous account is dropped after the session changes', async () => {
+  let releaseAlice;
+  const alicePending = new Promise(resolve => { releaseAlice = resolve; });
+  const harness = hookHarness();
+  const browser = browserModules({
+    getAllFiles: async token => {
+      if (token === tokenFor('a')) await alicePending;
+      return {
+        files: [{ id: token, name: token === tokenFor('a') ? 'alice.pdf' : 'bob.pdf', url: `https://x/${token}.pdf`, metadata: { size: '1 KB', updated: '2026-01-01', contentType: 'application/pdf' } }],
+        pagination: { totalPages: 1, currentPage: 1 },
+      };
+    },
+  }, { react: harness.react });
+  browser.localStorage.setItem('token', tokenFor('a'));
+  browser.localStorage.setItem('user', 'Alice');
+  const FilesPage = browser.load('apps/web/app/files/page.tsx').default;
+  const unmount = harness.mount(FilesPage);
+  await browser.flush();
+
+  browser.localStorage.setItem('token', tokenFor('b'));
+  browser.localStorage.setItem('user', 'Bob');
+  browser.window.dispatchEvent({ type: 'storage' });
+  await browser.flush();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(harness.markup(), /bob\.pdf/);
+
+  releaseAlice();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.doesNotMatch(harness.markup(), /alice\.pdf/);
+  assert.match(harness.markup(), /bob\.pdf/);
+  unmount();
 });
 
 test('auth session rejects missing tokens and clears reader tabs on sign-out', () => {
