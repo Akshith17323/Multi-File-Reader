@@ -7,6 +7,7 @@ import AppShell, { PageHeader } from "@/components/ui/AppShell";
 import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
 import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
 import dynamic from "next/dynamic";
+import { subscribeToAccountChanges } from "@/utils/authSession";
 import { createReaderUrl, getLastReaderSession, removeFileFromReaderSession } from "@/utils/readerSession";
 import { removeLocalLibraryFile, updateLocalLibraryFile } from "@/utils/localLibrary";
 import { deleteBookmarkUnified, getLocalBookmark, saveLocalBookmark } from "@/utils/localBookmarks";
@@ -51,6 +52,7 @@ export default function FilesPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [sortBy, setSortBy] = useState("createdAt");
   const [sortOrder, setSortOrder] = useState("desc");
+  const [accountRevision, setAccountRevision] = useState(0);
 
   const router = useRouter();
   const requestVersion = useRef(0);
@@ -88,7 +90,24 @@ export default function FilesPage() {
     const requests = requestVersion;
     return () => { clearTimeout(timeoutId); requests.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, typeFilter, page, sortBy, sortOrder]);
+  }, [search, typeFilter, page, sortBy, sortOrder, accountRevision]);
+
+  // Signing in as someone else, or signing out, must not leave the previous
+  // account's library on screen, whether it happens in this tab or another one.
+  useEffect(() => subscribeToAccountChanges(() => {
+    requestVersion.current++;
+    setFiles([]);
+    setTotalPages(1);
+    setPage(1);
+    setEditingFileId(null);
+    setNewFileName("");
+    setFileToDelete(null);
+    setNotice(null);
+    setWarning("");
+    setError(null);
+    setLoading(true);
+    setAccountRevision(revision => revision + 1);
+  }), []);
 
   const openLocal = async (folder = false) => {
     if (localPickerBusy.current) return;
