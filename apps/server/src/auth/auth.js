@@ -113,7 +113,7 @@ async function logout(req, res) {
 async function googleLogin(req, res) {
   try {
     const { token } = req.body;
-    if (typeof token !== "string" || !token) return res.status(400).json({ Message: "Token required" });
+    if (typeof token !== "string" || !token) return res.status(400).json({ message: "Token required" });
 
     if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ message: "Google sign-in is currently unavailable" });
     let payload;
@@ -138,7 +138,7 @@ async function googleLogin(req, res) {
       }
     }
 
-    if (!payload || !payload.email_verified || !payload.email || !payload.sub) return res.status(401).json({ Message: "Invalid Google Token" });
+    if (!payload || !payload.email_verified || !payload.email || !payload.sub) return res.status(401).json({ message: "Invalid Google Token" });
 
     const { sub: googleId, picture: avatar } = payload;
     const email = payload.email.trim().toLowerCase();

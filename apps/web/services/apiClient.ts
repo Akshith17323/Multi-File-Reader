@@ -44,7 +44,7 @@ export class ApiAdapter {
       });
       
       if (!result.ok) {
-        handleApiFailure(result.status || 0, result.error || result.data?.message || result.data?.Message || 'API request failed', requestToken);
+        handleApiFailure(result.status || 0, result.error || result.data?.message || 'API request failed', requestToken);
       }
       
       return result.data;
@@ -64,7 +64,7 @@ export class ApiAdapter {
       const data = await response.json().catch(() => null);
       
       if (!response.ok) {
-        handleApiFailure(response.status, data?.message || data?.Message || data?.error || 'API request failed', requestToken);
+        handleApiFailure(response.status, data?.message || data?.error || 'API request failed', requestToken);
       }
       
       return data;

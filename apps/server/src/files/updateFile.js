@@ -1,5 +1,6 @@
 const prisma = require('../prisma');
 const path = require('path');
+const { isFileName, isLocalUrl, normalizeFileSize, isDocumentMime } = require('../utils/validation');
 
 async function updateFile(req, res) {
     try {
@@ -18,8 +19,10 @@ async function updateFile(req, res) {
         if (req.body.fileUrl) {
             updateData.fileUrl = req.body.fileUrl;
         }
-        if (req.body.fileSize) {
-            updateData.fileSize = req.body.fileSize;
+        if (req.body.fileSize !== undefined && req.body.fileSize !== '') {
+            const size = normalizeFileSize(req.body.fileSize);
+            if (size === null) return res.status(400).json({ message: 'Invalid file size' });
+            updateData.fileSize = size;
         }
         if (req.body.fileType) {
             updateData.fileType = req.body.fileType;
@@ -43,12 +46,16 @@ async function updateFile(req, res) {
             return res.status(404).json({ message: 'File not found or access denied' });
         }
 
-        if (updateData.fileUrl && (existingFile.source !== "LOCAL" || typeof updateData.fileUrl !== "string" || !updateData.fileUrl.startsWith("mfr-local://"))) {
+        if (updateData.fileUrl && (existingFile.source !== "LOCAL" || !isLocalUrl(updateData.fileUrl))) {
             return res.status(400).json({ message: "Only local file locations can be changed" });
         }
         if (updateData.fileName) {
             const extension = path.extname(existingFile.fileName);
             if (extension && !updateData.fileName.toLowerCase().endsWith(extension.toLowerCase())) updateData.fileName += extension;
+            if (!isFileName(updateData.fileName)) return res.status(400).json({ message: 'Invalid file name' });
+        }
+        if (updateData.fileType && !isDocumentMime(updateData.fileName || existingFile.fileName, updateData.fileType)) {
+            return res.status(400).json({ message: 'Invalid file type' });
         }
         const updatedFile = await prisma.$transaction(async (tx) => {
             const updated = await tx.file.update({ where: { id }, data: updateData });
