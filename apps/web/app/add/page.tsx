@@ -2,14 +2,73 @@
 import { useRef, useState } from "react";
 import { FileText, Monitor, FolderOpen, CloudDownload, BookOpen, ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useGoogleLogin } from "@react-oauth/google";
 import { useEnvironment } from "@/hooks/useEnvironment";
 import { FileAdapter } from "@/services/fileAdapter";
+import { DRIVE_FILE_SCOPE, clearDriveToken, setDriveToken, verifyDriveToken } from "@/services/driveAuth";
 import AppShell, { PageHeader } from "@/components/ui/AppShell";
 import { FormatCard } from "@/components/ui/FormatShowcase";
 import { createReaderUrl } from "@/utils/readerSession";
 import DriveImportNotice from "@/components/DriveImportNotice";
 import DesktopAppLink from "@/components/DesktopAppLink";
 import InlineNotice from "@/components/ui/InlineNotice";
+
+function DriveConnectButton() {
+  const [status, setStatus] = useState<"idle" | "connecting" | "connected" | "error">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const googleLogin = useGoogleLogin({
+    scope: DRIVE_FILE_SCOPE,
+    onSuccess: async (response) => {
+      const token = response.access_token;
+      if (!token) {
+        setStatus("error");
+        setError("Google did not return an access token.");
+        return;
+      }
+      try {
+        await verifyDriveToken(token);
+        setDriveToken(token);
+        setStatus("connected");
+      } catch (err) {
+        clearDriveToken();
+        setStatus("error");
+        setError(err instanceof Error ? err.message : "Could not connect to Google Drive.");
+      }
+    },
+    onError: () => {
+      setStatus("error");
+      setError("Google Drive connection was cancelled or failed.");
+    },
+  });
+
+  const connect = () => {
+    setError(null);
+    setStatus("connecting");
+    googleLogin();
+  };
+
+  if (status === "connected") {
+    return (
+      <div className="space-y-2">
+        <p role="status" className="text-xs text-foreground-muted">Google Drive connected.</p>
+        <button type="button" onClick={() => { clearDriveToken(); setStatus("idle"); }} className="mfr-button-secondary w-full">
+          Disconnect Google Drive
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <button type="button" disabled={status === "connecting"} onClick={connect} className="mfr-button-secondary w-full">
+        <CloudDownload size={16} aria-hidden="true" />
+        {status === "connecting" ? "Connecting to Google Drive…" : "Connect Google Drive"}
+      </button>
+      {error && <InlineNotice tone="error" className="text-left">{error}</InlineNotice>}
+    </div>
+  );
+}
 
 export default function AddFiles() {
   const { isElectron: isDesktop } = useEnvironment();
@@ -76,9 +135,13 @@ export default function AddFiles() {
             </div>
           )}
           <div className="mt-5 border-t border-border-subtle pt-4 text-center">
-            <button type="button" disabled aria-describedby="drive-import-notice" className="mfr-button-secondary w-full">
-              <CloudDownload size={16} aria-hidden="true" />Import from Google Drive — coming soon
-            </button>
+            {process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ? (
+              <DriveConnectButton />
+            ) : (
+              <button type="button" disabled aria-describedby="drive-import-notice" className="mfr-button-secondary w-full">
+                <CloudDownload size={16} aria-hidden="true" />Connect Google Drive
+              </button>
+            )}
           </div>
         </div>
     </AppShell>

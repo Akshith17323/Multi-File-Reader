@@ -167,7 +167,7 @@ test('Drive import announcement replaces the upload pause regardless of legacy s
   }
 });
 
-test('add-files UI has only local opening and a disabled upcoming Drive import', () => {
+test('add-files UI keeps local opening and disables Drive connect without a Google client ID', () => {
   for (const desktop of [false, true]) {
     for (const enabled of [false, true]) {
       const browser = browserModules({}, { process: { env: { NEXT_PUBLIC_CLOUD_STORAGE_ENABLED: String(enabled) } } });
@@ -175,11 +175,12 @@ test('add-files UI has only local opening and a disabled upcoming Drive import',
       const AddFiles = browser.load('apps/web/app/add/page.tsx').default;
       const markup = renderToStaticMarkup(createElement(AddFiles));
       const buttons = markup.match(/<button\b[\s\S]*?<\/button>/g) || [];
-      const driveButton = buttons.find(button => button.includes('Import from Google Drive'));
+      const driveButton = buttons.find(button => button.includes('Connect Google Drive'));
       assert.ok(driveButton);
       assert.match(driveButton, /disabled=""/);
       assert.match(driveButton, /aria-describedby="drive-import-notice"/);
-      assert.match(driveButton, /coming soon/);
+      assert.match(markup, /Google Drive import — coming soon/);
+      assert.match(markup, /connect your Google account now/);
       assert.equal(buttons.some(button => button.includes('Open local files')), desktop);
       assert.equal(buttons.some(button => button.includes('Open folder')), desktop);
       assert.doesNotMatch(markup, /<form\b|type="file"|Upload to cloud|Cloud unavailable|November 30/);
