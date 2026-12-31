@@ -29,7 +29,7 @@ import InlineNotice, { type NoticeMessage } from "@/components/ui/InlineNotice";
 import { CLOUD_STORAGE_UNAVAILABLE_MESSAGE } from "@/config/serviceStatus";
 import ReaderFilePicker from '@/components/ReaderFilePicker';
 import { hydrateBrowserFiles, openBrowserFiles } from '@/services/browserFiles';
-import { DEFAULT_READER_OPTIONS, addReaderTab, getIndexAfterTabClose, readerTabId, readerPanelId } from '@/utils/readerTabs';
+import { DEFAULT_READER_OPTIONS, addReaderTab, addReaderTabs, getIndexAfterTabClose, readerTabId, readerPanelId } from '@/utils/readerTabs';
 
 function localStorageSafeToken() {
     return typeof window === "undefined" ? null : localStorage.getItem("token");
@@ -373,8 +373,9 @@ function ReaderContent() {
                     const record = getLocalLibraryFiles().find(file => file.url === url);
                     return { id: url, url, name: record?.name || getFileName(url), type: ReaderFactory.detectFileType(record?.metadata.contentType || url) };
                 });
-                setOpenFiles(prev => tabs.reduce((files, tab) => addReaderTab(files, tab).files, prev));
-                setActiveFileIndex(openFiles.length + tabs.length - 1);
+                const next = addReaderTabs(openFiles, tabs);
+                setOpenFiles(next.files);
+                setActiveFileIndex(next.activeIndex);
                 setIsPickerOpen(false);
                 setIsSearchOpen(false);
                 setNotice({

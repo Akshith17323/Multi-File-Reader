@@ -18,27 +18,10 @@ export class ReaderFactory {
         ["pdf", PDFReaderAdapter as ReaderComponent],
         ["epub", EPUBReaderAdapter as ReaderComponent],
         ["txt", TextReaderAdapter as ReaderComponent],
-        ["text", TextReaderAdapter as ReaderComponent],
         ["code", TextReaderAdapter as ReaderComponent],
         ["md", TextReaderAdapter as ReaderComponent],
-        ["markdown", TextReaderAdapter as ReaderComponent],
-        ["json", TextReaderAdapter as ReaderComponent],
-        ["js", TextReaderAdapter as ReaderComponent],
-        ["jsx", TextReaderAdapter as ReaderComponent],
-        ["ts", TextReaderAdapter as ReaderComponent],
-        ["tsx", TextReaderAdapter as ReaderComponent],
-        ["py", TextReaderAdapter as ReaderComponent],
-        ["html", TextReaderAdapter as ReaderComponent],
-        ["css", TextReaderAdapter as ReaderComponent],
         ["unsupported", UnsupportedReaderAdapter as ReaderComponent],
     ]);
-
-    /**
-     * Register a new reader implementation for a file type (Open/Closed Principle)
-     */
-    public static register(type: string, component: ReaderComponent) {
-        this.registry.set(type.toLowerCase(), component);
-    }
 
     /**
      * Detect the canonical file type from a URL, filename, or mime type

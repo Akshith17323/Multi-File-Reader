@@ -10,9 +10,30 @@ const { isEmail, isText } = require("../utils/validation");
 const { OAuth2Client } = require('google-auth-library');
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+const AUTH_WINDOW_MS = 15 * 60 * 1000;
+const AUTH_MAX_ATTEMPTS = 20;
+const attempts = new Map();
+
+function rateLimited(req, scope) {
+  const key = `${scope}:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+  const now = Date.now();
+  const entry = attempts.get(key);
+  if (!entry || entry.resetAt <= now) {
+    attempts.set(key, { count: 1, resetAt: now + AUTH_WINDOW_MS });
+    if (attempts.size > 10000) {
+      for (const [staleKey, stale] of attempts) if (stale.resetAt <= now) attempts.delete(staleKey);
+    }
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > AUTH_MAX_ATTEMPTS;
+}
 
 async function login(req, res) {
   try {
+    if (rateLimited(req, 'login')) {
+      return res.status(429).json({ message: "Too many attempts. Try again later." });
+    }
     const { email, password } = req.body;
     if (typeof email !== "string" || !email.trim()) {
       return res.status(400).json({ message: "Email required" });
@@ -43,7 +64,6 @@ async function login(req, res) {
       { expiresIn: "14d" }
     );
     return res
-      .cookie("token", token, { httpOnly: true, secure: true, sameSite: 'none' })
       .status(200)
       .json({ message: "User logged in", user: user_details.name, token });
   } catch (err) {
@@ -56,6 +76,9 @@ async function login(req, res) {
 
 async function signup(req, res) {
   try {
+    if (rateLimited(req, 'signup')) {
+      return res.status(429).json({ message: "Too many attempts. Try again later." });
+    }
     const { name, email, password } = req.body;
     if (!isText(name, 255)) {
       return res.status(400).json({ message: "Name required" });
@@ -88,7 +111,6 @@ async function signup(req, res) {
     );
 
     return res
-      .cookie("token", token, { httpOnly: true, secure: true, sameSite: 'none' })
       .status(201)
       .json({ message: "User created successfully", user: data.name, token });
   } catch (err) {
@@ -101,7 +123,6 @@ async function signup(req, res) {
 async function logout(req, res) {
   try {
     return res
-      .clearCookie("token", { httpOnly: true, secure: true, sameSite: 'none' })
       .status(200)
       .json({ message: "Logged out successfully" });
   } catch (err) {
@@ -174,7 +195,6 @@ async function googleLogin(req, res) {
     );
 
     return res
-      .cookie("token", jwtToken, { httpOnly: true, secure: true, sameSite: 'none' })
       .status(200).json({ message: "User Logged in", user: user.name, token: jwtToken });
 
   } catch (err) {

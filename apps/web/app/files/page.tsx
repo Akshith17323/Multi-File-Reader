@@ -11,7 +11,7 @@ import { subscribeToAccountChanges } from "@/utils/authSession";
 import { createReaderUrl, getLastReaderSession, removeFileFromReaderSession } from "@/utils/readerSession";
 import { removeLocalLibraryFile, updateLocalLibraryFile } from "@/utils/localLibrary";
 import { deleteBookmarkUnified, getLocalBookmark, saveLocalBookmark } from "@/utils/localBookmarks";
-import { isLocalFileUrl, isLegacyCloudUrl, normalizeFileUrl } from "@/utils/fileUrls";
+import { detectFileType, isLocalFileUrl, isLegacyCloudUrl, normalizeFileUrl } from "@/utils/fileUrls";
 import { syncFileDeletion, syncFileUpdate } from "@/utils/pendingFileMutations";
 import { deleteBrowserFile, isBrowserFileUrl, openBrowserFiles } from "@/services/browserFiles";
 import { FileAdapter } from "@/services/fileAdapter";
@@ -207,9 +207,10 @@ export default function FilesPage() {
     else router.push(createReaderUrl([...urls, file.url], urls.length));
   };
 
-  const getFileBadge = (type: string) => {
+  const getFileBadge = (name: string) => {
+    const format = detectFileType(name);
     return {
-      label: type === "application/pdf" ? "PDF" : type === "application/epub+zip" ? "EPUB" : "TXT",
+      label: format === "pdf" ? "PDF" : format === "epub" ? "EPUB" : format === "md" ? "MD" : format === "code" ? "CODE" : "TXT",
       color: "text-foreground",
       bg: "bg-surface-hover/95 border-border-subtle",
     };
@@ -350,7 +351,7 @@ export default function FilesPage() {
             {/* File Cards Grid */}
             <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 pb-4">
               {files.map((file) => {
-                const badge = getFileBadge(file.metadata.contentType);
+                const badge = getFileBadge(file.name);
 
                 return (
                   <div

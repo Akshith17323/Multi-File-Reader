@@ -18,7 +18,7 @@ export class FileAdapter {
     const files: SelectedLocalFile[] = result.files;
     // Save locally before any network work, so a folder is immediately available offline.
     for (const file of files) {
-      await saveLocalFileToLibrary({ name: file.fileName, url: file.url, size: file.fileSize, contentType: file.fileType }, false);
+      await saveLocalFileToLibrary({ name: file.fileName, url: file.url, size: file.fileSize, contentType: file.fileType });
     }
     return { files, skipped: result.skipped || 0 };
   }

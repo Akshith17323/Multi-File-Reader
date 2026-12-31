@@ -91,8 +91,8 @@ export default function PDFRenderer({
     function onDocumentError(error: Error) {
         const status = (error as Error & { status?: number }).status;
         setLoadError(status === 503
-            ? 'Cloud storage is temporarily unavailable. Try again later or open a downloaded copy.'
-            : status === 404 ? 'This PDF is no longer available in cloud storage.'
+            ? 'This PDF could not be read right now. Try opening it again.'
+            : status === 404 ? 'This PDF could not be found. Check the file and try opening it again.'
                 : 'Could not load this PDF. Check the file and try opening it again.');
         onStatusChange?.('error');
     }

@@ -54,6 +54,28 @@ test('all migrations upgrade legacy records without losing bookmark data', async
   } finally { await db.close(); }
 });
 
+test('duplicate local file rows are merged without losing the bookmark', async () => {
+  const db = await legacyDatabase();
+  try {
+    await db.exec(`
+      INSERT INTO "File" (id, "userId", "fileName", "fileUrl", "fileSize", "fileType", "updatedAt")
+        VALUES ('duplicate-file', 'u', 'Another.pdf', 'https://storage.googleapis.com/b/book.pdf', '1 KB', 'application/pdf', now());
+      UPDATE "Bookmark" SET "fileId" = 'duplicate-file' WHERE id = 'b';
+    `);
+    await runReaderSchema(db);
+    const files = await db.query('SELECT id FROM "File" WHERE "userId" = \'u\' ORDER BY id');
+    assert.deepEqual(files.rows.map(row => row.id), ['f']);
+    const bookmarks = await db.query('SELECT "fileId", progress FROM "Bookmark"');
+    assert.equal(bookmarks.rows.length, 1);
+    assert.equal(bookmarks.rows[0].fileId, 'f');
+    assert.equal(bookmarks.rows[0].progress, 45);
+    await assert.rejects(db.exec(`
+      INSERT INTO "File" (id, "userId", "fileName", "fileUrl", "fileSize", "fileType", "updatedAt")
+        VALUES ('duplicate-again', 'u', 'Again.pdf', 'https://storage.googleapis.com/b/book.pdf', '1 KB', 'application/pdf', now());
+    `), /unique/i);
+  } finally { await db.close(); }
+});
+
 test('ambiguous legacy bookmarks abort the entire migration without discarding data', async () => {
   const db = await legacyDatabase();
   try {

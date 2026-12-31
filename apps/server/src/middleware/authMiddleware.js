@@ -15,8 +15,6 @@ async function middleware(req, res, next) {
             token = header.startsWith("Bearer ")
                 ? header.split(" ")[1]
                 : (header.startsWith("Bearer") ? header.substring(6).trim() : header.trim());
-        } else if (req.cookies && req.cookies.token) {
-            token = req.cookies.token;
         }
 
         if (!token) {

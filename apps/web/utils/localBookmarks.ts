@@ -1,5 +1,6 @@
 import { scopedStorageKey } from "./storageScope";
 import { apiClient } from "@/services/apiClient";
+import { isLocalFileUrl } from "./fileUrls";
 
 export interface BookmarkRecord {
   fileUrl: string;
@@ -103,7 +104,7 @@ export async function syncBookmarkDeletions(token: string | null): Promise<void>
   if (!token || typeof window === "undefined" || localStorage.getItem("token") !== token) return;
   const storageKey = scopedStorageKey(DELETED_BOOKMARKS_KEY);
   await Promise.all(Object.entries(getBookmarkDeletions(storageKey))
-    .filter(([, deletion]) => !deletion.synced)
+    .filter(([fileUrl, deletion]) => !deletion.synced && !isLocalFileUrl(fileUrl))
     .map(([fileUrl, deletion]) => queueBookmarkDeletion(token, fileUrl, deletion, storageKey)));
 }
 
@@ -131,7 +132,8 @@ export async function getBookmarkUnified(token: string | null, fileUrl: string):
     return null;
   }
   const local = getLocalBookmark(fileUrl);
-  if (!token) return local;
+  // Local file paths stay on this device and are never sent to the server.
+  if (!token || isLocalFileUrl(fileUrl)) return local;
   try {
     const remote = await apiClient.getBookmark(token, fileUrl);
     if (scopedStorageKey(LOCAL_BOOKMARKS_KEY) !== storageKey) return null;
@@ -146,7 +148,7 @@ export async function getBookmarkUnified(token: string | null, fileUrl: string):
 
 export async function saveBookmarkUnified(token: string | null, bookmark: BookmarkRecord): Promise<void> {
   saveLocalBookmark(bookmark);
-  if (!token) return;
+  if (!token || isLocalFileUrl(bookmark.fileUrl)) return;
   const key = `${token}:${bookmark.fileUrl}`;
   const entry = pending.get(key) || { token, bookmark, chain: Promise.resolve() };
   entry.bookmark = { ...entry.bookmark, ...getLocalBookmark(bookmark.fileUrl), fileUrl: bookmark.fileUrl };
@@ -169,7 +171,7 @@ export async function deleteBookmarkUnified(token: string | null, fileUrl: strin
   if (typeof window === "undefined" || localStorage.getItem("token") !== token) return;
   const storageKey = scopedStorageKey(DELETED_BOOKMARKS_KEY);
   const deleted = getBookmarkDeletions(storageKey);
-  const deletion = { id: `${Date.now()}_${Math.random().toString(36).slice(2)}`, synced: !token };
+  const deletion = { id: `${Date.now()}_${Math.random().toString(36).slice(2)}`, synced: !token || isLocalFileUrl(fileUrl) };
   deleted[fileUrl] = deletion;
   localStorage.setItem(storageKey, JSON.stringify(deleted));
   deleteLocalBookmark(fileUrl);
@@ -181,12 +183,12 @@ export async function deleteBookmarkUnified(token: string | null, fileUrl: strin
     entry.bookmark = { fileUrl };
   }
   // Local removal must not wait for an in-flight save or an unavailable backend.
-  if (token) void queueBookmarkDeletion(token, fileUrl, deletion, storageKey);
+  if (token && !isLocalFileUrl(fileUrl)) void queueBookmarkDeletion(token, fileUrl, deletion, storageKey);
 }
 
 // Drain the old URL before a relink changes the server's bookmark key.
 export async function flushBookmarkSync(token: string | null, fileUrl: string): Promise<void> {
-  if (!token) return;
+  if (!token || isLocalFileUrl(fileUrl)) return;
   const key = `${token}:${fileUrl}`;
   const entry = pending.get(key);
   if (!entry) return;

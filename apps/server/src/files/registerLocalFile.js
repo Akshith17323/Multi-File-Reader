@@ -24,6 +24,16 @@ async function registerLocalFile(req, res) {
             return res.status(400).json({ message: "Invalid file type" });
         }
         const type = getDocumentType(name);
+        const responseFile = file => ({
+            id: file.id,
+            name: file.fileName,
+            url: file.fileUrl,
+            metadata: {
+                size: file.fileSize,
+                updated: file.createdAt,
+                contentType: file.fileType
+            }
+        });
 
         // Check if file with this fileUrl already registered for this user
         const existing = await prisma.file.findFirst({
@@ -36,43 +46,37 @@ async function registerLocalFile(req, res) {
         if (existing) {
             return res.status(200).json({
                 message: "File already registered",
-                file: {
-                    id: existing.id,
-                    name: existing.fileName,
-                    url: existing.fileUrl,
-                    metadata: {
-                        size: existing.fileSize,
-                        updated: existing.createdAt,
-                        contentType: existing.fileType
-                    }
-                }
+                file: responseFile(existing)
             });
         }
 
         // Create new File entry
-        const created = await prisma.file.create({
-            data: {
-                userId,
-                fileName: name,
-                fileUrl,
-                source: "LOCAL",
-                fileSize: size,
-                fileType: type
-            }
-        });
+        let created;
+        try {
+            created = await prisma.file.create({
+                data: {
+                    userId,
+                    fileName: name,
+                    fileUrl,
+                    source: "LOCAL",
+                    fileSize: size,
+                    fileType: type
+                }
+            });
+        } catch (err) {
+            // Another request registered this file between the check and the insert.
+            if (err.code !== 'P2002') throw err;
+            const winner = await prisma.file.findFirst({ where: { userId, fileUrl } });
+            if (!winner) throw err;
+            return res.status(200).json({
+                message: "File already registered",
+                file: responseFile(winner)
+            });
+        }
 
         return res.status(201).json({
             message: "Local file registered successfully",
-            file: {
-                id: created.id,
-                name: created.fileName,
-                url: created.fileUrl,
-                metadata: {
-                    size: created.fileSize,
-                    updated: created.createdAt,
-                    contentType: created.fileType
-                }
-            }
+            file: responseFile(created)
         });
 
     } catch (err) {

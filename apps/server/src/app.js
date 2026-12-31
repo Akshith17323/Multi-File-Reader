@@ -24,15 +24,10 @@ function isAllowedOrigin(origin) {
     return true;
   }
 
-  try {
-    const url = new URL(origin);
-    return url.protocol === "https:"
-      && url.hostname.startsWith("multi-file-reader-")
-      && url.hostname.endsWith(".vercel.app");
-  } catch {
-    return false;
-  }
+  return false;
 }
+
+if (process.env.VERCEL) app.set('trust proxy', 1);
 
 app.use(
   cors({

@@ -1,5 +1,10 @@
 const prisma = require('../prisma');
 
+function isDeviceUrl(fileUrl) {
+    return /^(mfr-local|browser|local|file):\/\//i.test(fileUrl) || fileUrl.startsWith('/') ||
+        /^[a-zA-Z]:[\\/]/.test(fileUrl) || fileUrl.startsWith('\\\\');
+}
+
 async function upsertBookmark(req, res) {
     try {
         const { fileUrl, fileName, pageNumber, totalPages, cfi, progress } = req.body;
@@ -7,6 +12,9 @@ async function upsertBookmark(req, res) {
 
         if (typeof fileUrl !== "string" || !fileUrl) {
             return res.status(400).json({ message: 'File URL is required' });
+        }
+        if (isDeviceUrl(fileUrl)) {
+            return res.status(400).json({ message: 'Local files are saved on this device only' });
         }
 
         if ((progress !== undefined && (typeof progress !== "number" || !Number.isFinite(progress) || progress < 0 || progress > 100)) || [pageNumber, totalPages].some(value => value !== undefined && (!Number.isInteger(value) || value < 1))) return res.status(400).json({ message: "Invalid reading position" });

@@ -16,5 +16,11 @@ export function addReaderTab(files: FileTabData[], file: FileTabData): { files: 
   return existingIndex >= 0 ? { files, activeIndex: existingIndex } : { files: [...files, file], activeIndex: files.length };
 }
 
+export function addReaderTabs(files: FileTabData[], newFiles: FileTabData[]): { files: FileTabData[]; activeIndex: number } {
+  let result = { files, activeIndex: Math.max(0, files.length - 1) };
+  for (const file of newFiles) result = addReaderTab(result.files, file);
+  return result;
+}
+
 export function readerTabId(id: string): string { return `reader-tab-${encodeURIComponent(id)}`; }
 export function readerPanelId(id: string): string { return `reader-panel-${encodeURIComponent(id)}`; }

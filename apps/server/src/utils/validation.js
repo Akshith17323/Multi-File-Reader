@@ -1,4 +1,4 @@
-const { getDocumentType, toLocalUrl, formatBytes } = require('./fileTypes');
+const { getDocumentType, formatBytes } = require('./fileTypes');
 
 function isText(value, maxLength = 4096) {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength && !value.includes('\0');
@@ -22,22 +22,6 @@ function isLocalUrl(value) {
   } catch { return false; }
 }
 
-function localUrlFromId(localId) {
-  if (!isText(localId)) return null;
-  if (isLocalUrl(localId)) return localId;
-  if (!localId.startsWith('/') && !/^[a-zA-Z]:[\\/]/.test(localId) && !localId.startsWith('\\\\')) return null;
-  const url = toLocalUrl(localId);
-  return isLocalUrl(url) ? url : null;
-}
-
-function isHttpUrl(value) {
-  if (!isText(value)) return false;
-  try {
-    const url = new URL(value);
-    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password;
-  } catch { return false; }
-}
-
 // Both Electron (bytes) and the web library (formatted sizes) use these APIs.
 function normalizeFileSize(value) {
   if (value === undefined) return '0 B';
@@ -52,4 +36,4 @@ function isDocumentMime(name, mime) {
     (type === 'application/epub+zip' && mime === 'application/x-epub+zip'));
 }
 
-module.exports = { isText, isFileName, isEmail, isLocalUrl, localUrlFromId, isHttpUrl, formatBytes, normalizeFileSize, isDocumentMime };
+module.exports = { isText, isFileName, isEmail, isLocalUrl, formatBytes, normalizeFileSize, isDocumentMime };

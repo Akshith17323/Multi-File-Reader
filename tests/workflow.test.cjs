@@ -391,7 +391,7 @@ test('bookmark deletion completes locally while cloud cleanup is stalled or offl
   let fail;
   const browser = browserModules({ deleteBookmark: () => new Promise((_, reject) => { fail = reject; }) }, { console: { ...console, warn() {} } });
   const token = tokenFor('a');
-  const url = 'mfr-local://localhost/books/a.txt';
+  const url = 'https://storage.googleapis.com/books/a.txt';
   browser.localStorage.setItem('token', token);
   const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
   bookmarks.saveLocalBookmark({ fileUrl: url, progress: 70 });
@@ -412,7 +412,7 @@ test('bookmark deletion completes locally while cloud cleanup is stalled or offl
 test('offline bookmark deletions survive reload and retry without reviving deleted progress', async () => {
   const browser = browserModules({ deleteBookmark: async () => { throw new Error('Backend offline'); } }, { console: { ...console, warn() {} } });
   const token = tokenFor('a');
-  const url = 'mfr-local://localhost/books/a.txt';
+  const url = 'https://storage.googleapis.com/books/a.txt';
   browser.localStorage.setItem('token', token);
   const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
   const oldBookmark = { fileUrl: url, progress: 70, lastRead: '2020-01-01' };
@@ -709,6 +709,15 @@ test('bookmark API rejects percentages outside 0–100 and invalid pages', async
   }
 });
 
+test('bookmark API rejects device-local file URLs', async () => {
+  const handlers = serverModule('apps/server/src/bookmarks/bookmarks.js', { '../prisma': {} });
+  for (const fileUrl of ['mfr-local:///a.pdf', 'browser://abc', 'local:///a.pdf', 'file:///a.pdf', '/home/a.pdf', 'C:\\books\\a.pdf', '\\\\server\\a.pdf']) {
+    const res = response(); await handlers.upsertBookmark(authenticated({ body: { fileUrl, progress: 10 } }), res);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /device only/);
+  }
+});
+
 test('renaming preserves document extensions and updates bookmark names transactionally', async () => {
   let fileUpdate, bookmarkUpdate;
   const file = { id: 'file', fileName: 'original.pdf', fileUrl: 'https://x/a.pdf', source: 'CLOUD' };
@@ -827,13 +836,77 @@ test('an account switch while fetching progress cannot contaminate the new accou
   assert.equal(bookmarks.getLocalBookmark('x'), null);
 });
 
-test('local registration preserves human-readable file sizes', async () => {
-  let created;
-  const { registerLocalFile } = serverModule('apps/server/src/files/registerLocalFile.js', { '../prisma': { file: { findFirst: async () => null, create: async args => { created = args.data; return args.data; } } } });
+test('local library and local bookmarks never call the backend even when signed in', async () => {
+  const calls = [];
+  const browser = browserModules({
+    registerLocalFile: async () => { calls.push('register'); },
+    getBookmark: async () => { calls.push('get'); return { fileUrl: 'mfr-local:///a.pdf', progress: 10 }; },
+    upsertBookmark: async () => { calls.push('upsert'); },
+    deleteBookmark: async () => { calls.push('delete'); },
+  });
+  const token = tokenFor('a');
+  browser.localStorage.setItem('token', token);
+
+  const local = browser.load('apps/web/utils/localLibrary.ts');
+  await local.saveLocalFileToLibrary({ name: 'a.pdf', url: 'mfr-local:///a.pdf', contentType: 'application/pdf' });
+  assert.equal(local.getLocalLibraryFiles().length, 1);
+
+  const bookmarks = browser.load('apps/web/utils/localBookmarks.ts');
+  for (const fileUrl of ['mfr-local:///a.pdf', 'browser://abc']) {
+    await bookmarks.saveBookmarkUnified(token, { fileUrl, progress: 50 });
+    assert.equal((await bookmarks.getBookmarkUnified(token, fileUrl)).progress, 50);
+    await browser.flush();
+    await bookmarks.flushBookmarkSync(token, fileUrl);
+    await bookmarks.deleteBookmarkUnified(token, fileUrl);
+    await bookmarks.syncBookmarkDeletions(token);
+    await browser.flush();
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('login and signup rate limit repeated attempts per IP', async () => {
+  const auth = serverModule('apps/server/src/auth/auth.js', {
+    '../prisma': { user: { findUnique: async () => null } },
+    globals: { process: { env: { JWT_SECRET: 'test-secret' } } },
+  });
+  for (const [handler, body] of [['login', { email: 'a@b.com', password: 'anything' }], ['signup', { name: 'A', email: 'a@b.com', password: 'short' }]]) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const res = response(); await auth[handler]({ ip: '10.0.0.1', body }, res);
+      assert.notEqual(res.statusCode, 429);
+    }
+    const limited = response(); await auth[handler]({ ip: '10.0.0.1', body }, limited);
+    assert.equal(limited.statusCode, 429);
+    const other = response(); await auth[handler]({ ip: '10.0.0.2', body }, other);
+    assert.notEqual(other.statusCode, 429);
+  }
+});
+
+test('authentication middleware rejects a token supplied only by a cookie', async () => {
+  const jwt = require('jsonwebtoken');
+  const middleware = serverModule('apps/server/src/middleware/authMiddleware.js', {
+    globals: { process: { env: { JWT_SECRET: 'test-secret' } } },
+  });
+  const valid = jwt.sign({ userId: 'test' }, 'test-secret');
   const res = response();
-  await registerLocalFile(authenticated({ body: { fileName: 'a.pdf', fileUrl: 'mfr-local:///a.pdf', fileSize: '12.5 KB' } }), res);
-  assert.equal(res.statusCode, 201);
-  assert.equal(created.fileSize, '12.5 KB');
+  await middleware({ headers: {}, cookies: { token: valid } }, res, () => assert.fail('Cookie auth must not continue'));
+  assert.equal(res.statusCode, 401);
+});
+
+test('registering the same local file twice returns the existing row even under a race', async () => {
+  let lookups = 0;
+  const winner = { id: 'winner', fileName: 'a.pdf', fileUrl: 'mfr-local:///a.pdf', fileSize: '1 KB', fileType: 'application/pdf', createdAt: '2026-01-01' };
+  const { registerLocalFile } = serverModule('apps/server/src/files/registerLocalFile.js', {
+    '../prisma': { file: {
+      findFirst: async () => (++lookups === 1 ? null : winner),
+      create: async () => { throw Object.assign(new Error('duplicate'), { code: 'P2002' }); },
+    } },
+  });
+  const res = response();
+  await registerLocalFile(authenticated({ body: { fileName: 'a.pdf', fileUrl: 'mfr-local:///a.pdf', fileSize: '1 KB' } }), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(lookups, 2);
+  assert.equal(res.body.file.id, 'winner');
+  assert.equal(res.body.file.url, 'mfr-local:///a.pdf');
 });
 
 test('progress saved during a cloud read wins over the older response', async () => {
@@ -857,7 +930,7 @@ test('closing reader tabs preserves the selected document and selects a neighbor
 });
 
 test('opening an existing reader file switches tabs without duplicating or replacing its identity', () => {
-  const { addReaderTab } = browserModules().load('apps/web/utils/readerTabs.ts');
+  const { addReaderTab, addReaderTabs } = browserModules().load('apps/web/utils/readerTabs.ts');
   const files = [{id:'a',url:'https://x/a.pdf',name:'A.pdf',type:'pdf'}];
   const existing = addReaderTab(files,{...files[0],name:'Duplicate.pdf'});
   assert.equal(existing.files,files);
@@ -866,6 +939,15 @@ test('opening an existing reader file switches tabs without duplicating or repla
   assert.equal(added.files.length,2);
   assert.equal(added.activeIndex,1);
   assert.equal(files.length,1);
+
+  const open = [files[0], {id:'b',url:'https://x/b.pdf',name:'B.pdf',type:'pdf'}];
+  const repicked = addReaderTabs(open, [{...files[0], name: 'A again.pdf'}]);
+  assert.equal(repicked.files, open);
+  assert.equal(repicked.files.length, 2);
+  assert.equal(repicked.activeIndex, 0);
+  const multiple = addReaderTabs(open, [{...open[1]}, {id:'c',url:'https://x/c.pdf',name:'C.pdf',type:'pdf'}]);
+  assert.deepEqual(plain(multiple.files.map(file => file.id)), ['a', 'b', 'c']);
+  assert.equal(multiple.activeIndex, 2);
 });
 
 test('desktop local URLs preserve Windows drives, network shares, Unicode, and literal percent signs', () => {

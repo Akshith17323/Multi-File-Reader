@@ -99,7 +99,7 @@ export async function saveBrowserFiles(files: File[]): Promise<{ urls: string[];
       throw error;
     }
     objectUrls.set(id, URL.createObjectURL(file));
-    await saveLocalFileToLibrary({ name: file.name, url: id, size: file.size, contentType: CONTENT_TYPES[format] }, false);
+    await saveLocalFileToLibrary({ name: file.name, url: id, size: file.size, contentType: CONTENT_TYPES[format] });
     urls.push(id);
   }
   return { urls, skipped };

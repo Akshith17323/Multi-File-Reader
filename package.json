@@ -19,7 +19,6 @@
   ],
   "scripts": {
     "dev": "concurrently \"npm run server\" \"npm run web\" --names \"SERVER,WEB\" --prefix-colors \"blue,green\"",
-    "dev:all": "npm run electron",
     "web": "npm --workspace=apps/web run dev",
     "server": "npm --workspace=apps/server start",
     "start": "electron .",
@@ -28,7 +27,6 @@
     "build:web": "npm --workspace=apps/web run build",
     "build:reader": "node apps/electron/scripts/build.js",
     "build": "npm run build:reader && electron-builder --publish never",
-    "build:electron": "npm run build",
     "package:electron": "npm run build:reader && electron-builder --dir --publish never",
     "lint": "npm --workspace=apps/web run lint",
     "test": "node --test tests/*.test.cjs",

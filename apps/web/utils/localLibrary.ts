@@ -1,5 +1,4 @@
 import { scopedStorageKey } from "./storageScope";
-import { apiClient } from "@/services/apiClient";
 import { cancelPendingFileDeletion } from "./pendingFileMutations";
 
 export interface LocalFileRecord {
@@ -32,7 +31,7 @@ export async function saveLocalFileToLibrary(file: {
   url: string;
   size?: string | number;
   contentType?: string;
-}, sync = true): Promise<LocalFileRecord> {
+}): Promise<LocalFileRecord> {
   const storageKey = scopedStorageKey(LOCAL_STORAGE_KEY);
   const size = typeof file.size === "number" ? `${(file.size / 1024).toFixed(1)} KB` : file.size;
   const existingFiles = getLocalLibraryFiles();
@@ -72,28 +71,6 @@ export async function saveLocalFileToLibrary(file: {
     localStorage.setItem(storageKey, JSON.stringify(existingFiles));
   } catch (err) {
     console.warn("Failed to persist local file to localStorage:", err);
-  }
-
-  // If user is authenticated, sync to backend database as well
-  try {
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    if (token && sync) {
-      const res = await apiClient.registerLocalFile(token, {
-        fileName: file.name,
-        fileUrl: file.url,
-        fileSize: record.metadata.size,
-        fileType: record.metadata.contentType,
-      });
-      if (res && res.file && res.file.id) {
-        record.id = res.file.id;
-        // update id in localStorage
-        const currentFiles: LocalFileRecord[] = JSON.parse(localStorage.getItem(storageKey) || '[]');
-        const updated = currentFiles.map((f) => (f.url === file.url ? { ...f, id: record.id } : f));
-        localStorage.setItem(storageKey, JSON.stringify(updated));
-      }
-    }
-  } catch (syncErr) {
-    console.warn("Could not sync local file to database (best-effort):", syncErr);
   }
 
   return record;

@@ -29,43 +29,6 @@ export function getLocalAnnotations(fileUrl: string): AnnotationRecord[] {
   }
 }
 
-export function saveLocalAnnotation(annotation: AnnotationRecord): AnnotationRecord[] {
-  if (typeof window === "undefined" || !annotation.fileUrl) return [];
-  try {
-    const list = getLocalAnnotations(annotation.fileUrl);
-    const existingIndex = list.findIndex((a) => a.id === annotation.id);
-    if (existingIndex >= 0) {
-      list[existingIndex] = {
-        ...list[existingIndex],
-        ...annotation,
-        updatedAt: new Date().toISOString(),
-      };
-    } else {
-      list.push({
-        ...annotation,
-        createdAt: annotation.createdAt || new Date().toISOString(),
-      });
-    }
-    localStorage.setItem(getStorageKey(annotation.fileUrl), JSON.stringify(list));
-    return list;
-  } catch (err) {
-    console.warn("Failed to save local annotation:", err);
-    return [];
-  }
-}
-
-export function deleteLocalAnnotation(id: string, fileUrl: string): AnnotationRecord[] {
-  if (typeof window === "undefined" || !fileUrl) return [];
-  try {
-    const list = getLocalAnnotations(fileUrl).filter((a) => a.id !== id);
-    localStorage.setItem(getStorageKey(fileUrl), JSON.stringify(list));
-    return list;
-  } catch (err) {
-    console.warn("Failed to delete local annotation:", err);
-    return [];
-  }
-}
-
 export function migrateLocalAnnotations(oldUrl: string, newUrl: string): void {
   if (typeof window === "undefined" || !oldUrl || !newUrl) return;
   try {
